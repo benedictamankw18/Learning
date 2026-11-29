@@ -1,5 +1,6 @@
 <?php
 
+// fixerMarker: 2026-11-29 autoassessment-shared-quizzes
 namespace App\Controllers;
 
 use App\Config\Database;
@@ -549,8 +550,13 @@ class TeacherAssessmentController
                       AND qs.submitted_at IS NOT NULL
                     GROUP BY qs.quiz_id, qs.student_id
                 ) qbest ON qbest.quiz_id = q.quiz_id
-                INNER JOIN class_subjects cs ON cs.course_id = q.course_id
-                WHERE q.course_id = :course_id
+                INNER JOIN (
+                    SELECT quiz_id, course_id FROM quizzes
+                    UNION
+                    SELECT quiz_id, course_id FROM quiz_shares
+                ) qc ON qc.quiz_id = q.quiz_id
+                INNER JOIN class_subjects cs ON cs.course_id = qc.course_id
+                WHERE qc.course_id = :course_id
                   AND cs.institution_id = :institution_id";
 
             $params = [

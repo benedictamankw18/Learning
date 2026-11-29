@@ -2,10 +2,17 @@
 <!-- fixerMarker: 2026-11-23 quiz-timer-autosubmit-fix -->
 <!-- fixerMarker: 2026-11-23 quiz-results-csv-total-points -->
 <!-- fixerMarker: 2026-11-23 truefalse-result-answer-label -->
+<!-- fixerMarker: 2026-11-29 autoassessment-shared-quizzes -->
 
 # Changelog
 
 All notable changes to the Learning LMS are documented here.
+
+## [Unreleased] - 2026-11-29
+
+### Fixed
+
+- Auto Assessment now lists shared quizzes for the class they were shared with, as long as the quiz has graded attempts.
 
 ## [Unreleased] - 2026-11-23
 
