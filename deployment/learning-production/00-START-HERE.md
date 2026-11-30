@@ -552,6 +552,38 @@ If anything did not come back, work through the order in `docs/TROUBLESHOOTING.m
 
 ---
 
+## Applying the Office-preview update to an existing deployment
+
+The API image now includes headless LibreOffice and writes generated PDFs to a
+private cache. This is additive and does not require changing the proxy or
+removing MailHog.
+
+```bash
+cd /opt/learning
+
+# Create the private cache before rebuilding.
+sudo mkdir -p lms-api/material-preview-cache
+sudo chown -R www-data:www-data lms-api/material-preview-cache
+sudo chmod 750 lms-api/material-preview-cache
+
+# Rebuild API and frontend, apply the additive schema change, then recreate.
+docker compose build api frontend
+docker compose run --rm api php migrations/add_material_preview_columns.php
+docker compose up -d --force-recreate api frontend
+
+docker compose exec api soffice --version
+```
+
+For a fresh install, follow the normal Phase 5 instructions; the migration is
+already listed in `database/init-production/README.md` and the cache directory
+step belongs before the first `docker compose up`.
+
+If LibreOffice causes memory pressure on the 4 GB VM, keep the database
+columns, revert the image/code change, recreate the API container, and use
+**Open in New Tab** for Office files. Never run `docker compose down -v`.
+
+---
+
 ## PHASE 10 — Go live
 
 1. Pilot with a few students, check exam/grading operations and question-bank actions.

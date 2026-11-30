@@ -1,3 +1,4 @@
+<!-- fixerMarker: 2026-11-29 material-upload-preview-fix -->
 <style>
   .tcm-wrap {
     display: grid;
@@ -249,6 +250,13 @@
     justify-content: flex-end;
     gap: 0.6rem;
     padding: 0 1rem 1rem;
+  }
+  .tcm-preview-frame {
+    width: 100%;
+    height: min(68vh, 640px);
+    border: 1px solid #dbe4ef;
+    border-radius: 10px;
+    background: #f8fafc;
   }
   .tcm-file-help {
     font-size: 0.73rem;
@@ -753,6 +761,38 @@
         id="tcmRequiredProgressCloseFoot"
       >
         Close
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="tcm-modal-overlay" id="tcmPreviewOverlay" aria-hidden="true">
+  <div
+    class="tcm-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="tcmPreviewTitle"
+    style="max-width: 980px"
+  >
+    <div class="tcm-modal-head">
+      <h3 id="tcmPreviewTitle">Preview</h3>
+      <button
+        type="button"
+        class="tcm-modal-close"
+        id="tcmPreviewCloseBtn"
+        aria-label="Close preview"
+      >
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="tcm-modal-body" id="tcmPreviewBody"></div>
+    <div class="tcm-modal-foot">
+      <button
+        type="button"
+        class="btn btn-sm btn-outline"
+        id="tcmPreviewOpenTabBtn"
+      >
+        Open in New Tab
       </button>
     </div>
   </div>

@@ -12,6 +12,7 @@
 logs/
 lms-api/logs/
 lms-api/uploads/
+lms-api/material-preview-cache/
 lms-frontend/logs/*.log
 
 # ---------------------------------------------------------------------------

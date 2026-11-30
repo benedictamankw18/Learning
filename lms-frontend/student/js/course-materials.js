@@ -1,3 +1,6 @@
+// fixerMarker: 2026-11-29 material-upload-preview-fix
+// fixerMarker: 2026-11-29 material-preview-libreoffice
+// fixerMarker: 2026-11-30 pdf-signed-preview
 /* ============================================
    Student Course Materials Page
    SPA fragment: student/page/course-materials.html
@@ -110,16 +113,8 @@
   }
 
   function getUrl(material) {
-    const raw = String(material.external_link || material.file_path || '').trim();
-    if (!raw) return '';
-    if (/^https?:\/\//i.test(raw)) return raw;
-
-    const normalized = raw.replace(/^\/+/, '');
-    const withUploadsPrefix = /^uploads\//i.test(normalized)
-      ? normalized
-      : 'uploads/' + normalized;
-
-    return String(API_BASE_URL || '') + '/' + withUploadsPrefix;
+    const raw = String(material?.external_link || material?.file_path || '').trim();
+    return resolveMaterialUploadUrl(raw);
   }
 
   function canDownload(material) {
@@ -206,15 +201,7 @@
 
   function toAbsoluteUploadUrl(rawPath) {
     const raw = String(rawPath || '').trim();
-    if (!raw) return '';
-    if (/^https?:\/\//i.test(raw)) return raw;
-
-    const normalized = raw.replace(/^\/+/, '');
-    const withUploadsPrefix = /^uploads\//i.test(normalized)
-      ? normalized
-      : 'uploads/' + normalized;
-
-    return String(API_BASE_URL || '') + '/' + withUploadsPrefix;
+    return resolveMaterialUploadUrl(raw);
   }
 
   function getPublicPreviewUrl(url) {
@@ -242,18 +229,23 @@
   }
 
   function getServerPdfPreviewUrl(material) {
-    const candidates = [
-      material?.preview_pdf_url,
-      material?.preview_pdf_path,
-      material?.preview_path,
-    ];
+    // The API only exposes signed absolute URLs. Raw cache paths must never be
+    // turned into /uploads URLs by the shared resolver.
+    return toAbsoluteUploadUrl(material?.preview_pdf_url);
+  }
 
-    for (let i = 0; i < candidates.length; i += 1) {
-      const url = toAbsoluteUploadUrl(candidates[i]);
-      if (url) return url;
-    }
+  function isOfficeMaterialFile(material) {
+    const ext = getFileExtension(material?.file_name, getUrl(material));
+    return ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'].includes(ext);
+  }
 
-    return '';
+  function isPdfMaterialFile(material) {
+    const ext = getFileExtension(material?.file_name, getUrl(material));
+    return ext === 'pdf' || /\.pdf(?:[?#]|$)/i.test(String(getUrl(material) || ''));
+  }
+
+  function requiresPreparedPreview(material) {
+    return isOfficeMaterialFile(material) || isPdfMaterialFile(material);
   }
 
   function getPreviewDescriptor(material) {
@@ -274,7 +266,20 @@
     }
 
     if (ext === 'pdf' || lowerUrl.indexOf('.pdf') > -1) {
-      return { type: 'pdf', url: url, embedUrl: url, reason: '' };
+      const pdfPreviewUrl = getServerPdfPreviewUrl(material);
+      if (pdfPreviewUrl) {
+        return { type: 'pdf', url: url, embedUrl: pdfPreviewUrl, reason: '' };
+      }
+
+      // openPreview() always refreshes the signed URL first. Until then, show
+      // a pending state instead of exposing the raw uploads URL to the iframe.
+      return {
+        type: 'pdf-pending',
+        url: url,
+        embedUrl: '',
+        reason: 'Preparing a secure inline PDF preview.',
+        isPdf: true
+      };
     }
 
     if (videoExts.has(ext) || /\.(mp4|avi|mov|wmv|webm|m4v)(\?|#|$)/i.test(lowerUrl)) {
@@ -294,24 +299,19 @@
           type: 'pdf',
           url: url,
           embedUrl: pdfPreviewUrl,
-          reason: ''
+          reason: '',
+          publicOfficeUrl: publicOfficeUrl
         };
       }
 
-      if (isPrivateOrLocalUrl(publicOfficeUrl)) {
-        return {
-          type: 'generic-link',
-          url: url,
-          embedUrl: '',
-          reason: 'Office preview requires a publicly accessible file URL. When hosted, set PUBLIC_FILE_BASE_URL to your public uploads domain, or provide a server-generated PDF preview path for this file.'
-        };
-      }
-
+      // openPreview() calls the authenticated prepare endpoint before rendering
+      // Office files, so the signed URL is always fresh.
       return {
-        type: 'office',
+        type: 'office-pending',
         url: url,
-        embedUrl: 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(publicOfficeUrl),
-        reason: ''
+        embedUrl: '',
+        reason: 'Preparing an inline PDF preview for this Office document.',
+        publicOfficeUrl: publicOfficeUrl
       };
     }
 
@@ -395,6 +395,19 @@
     }
   }
 
+  function renderPreviewLoading(material, message) {
+    const body = el('scmPreviewBody');
+    if (!body) return;
+
+    clearPreviewFailTimer();
+    body.innerHTML = ''
+      + '<div class="scm-empty" style="padding:1.4rem 1rem;">'
+      + '  <i class="fas fa-spinner fa-spin"></i>'
+      + '  <div style="font-weight:600;color:#0f172a;margin-bottom:0.25rem;">Preparing preview...</div>'
+      + '  <div style="margin:0 auto;max-width:520px;">' + esc(message || 'This may take a few seconds for the first conversion.') + '</div>'
+      + '</div>';
+  }
+
   function renderPreviewFrame(material, descriptor, token) {
     const body = el('scmPreviewBody');
     if (!body) return;
@@ -404,12 +417,15 @@
     body.innerHTML = '';
     const frame = document.createElement('iframe');
     frame.className = 'scm-preview-frame';
+    frame.title = 'Preview of ' + (material?.title || 'material');
     frame.setAttribute('allowfullscreen', 'true');
     frame.setAttribute('loading', 'lazy');
     frame.src = descriptor.embedUrl;
 
+    let previewLoaded = false;
     frame.addEventListener('load', function () {
       if (token !== S.previewToken) return;
+      previewLoaded = true;
       clearPreviewFailTimer();
     });
 
@@ -421,16 +437,24 @@
 
     body.appendChild(frame);
 
-    // Office and many web links may fail silently in iframes due to CSP/X-Frame-Options.
-    if (descriptor.type === 'office' || descriptor.type === 'web-link') {
+    // PDFs, Office files, and web links can fail silently (blank frame, CSP,
+    // or X-Frame-Options). Keep the fallback actions available if no load
+    // event arrives within a generous window.
+    if (descriptor.type === 'pdf' || descriptor.type === 'office' || descriptor.type === 'web-link') {
       S.previewFailTimer = setTimeout(function () {
-        if (token !== S.previewToken) return;
+        if (token !== S.previewToken || previewLoaded) return;
+        S.previewFailTimer = null;
+
         if (descriptor.type === 'office') {
           renderPreviewFallback(material, 'Office web preview is unavailable right now. You can still open the file in a new tab' + (canDownload(material) ? ' or download it.' : '.'));
           return;
         }
+        if (descriptor.type === 'pdf') {
+          renderPreviewFallback(material, 'PDF preview did not load. You can still open it in a new tab' + (canDownload(material) ? ' or download it.' : '.'));
+          return;
+        }
         renderPreviewFallback(material, 'This website does not allow inline preview in an iframe. You can still open it in a new tab' + (canDownload(material) ? ' or download it.' : '.'));
-      }, descriptor.type === 'office' ? 8000 : 5000);
+      }, descriptor.type === 'web-link' ? 5000 : 8000);
     }
   }
 
@@ -616,7 +640,7 @@
           description: row.description || '',
           file_name: row.file_name || '',
           file_path: row.file_path || '',
-          preview_pdf_url: row.preview_pdf_url || row.preview_pdf_path || row.preview_path || '',
+          preview_pdf_url: row.preview_pdf_url || '',
           external_link: row.external_link || '',
           is_required: Number(row.is_required || 0) === 1,
           access_permission: String(row.access_permission || 'download').toLowerCase(),
@@ -818,8 +842,23 @@
     }).join('');
   }
 
-  function openPreview(material) {
-    const descriptor = getPreviewDescriptor(material);
+  async function prepareSignedPreview(material, token) {
+    const response = await CourseContentAPI.prepareMaterialPreview(
+      Number(material.course_id || 0),
+      Number(material.material_id || 0)
+    );
+    if (token !== S.previewToken) return null;
+
+    const data = response?.data || response || {};
+    const url = String(data.preview_pdf_url || '');
+    if (!url) throw new Error('The server did not return a preview URL.');
+
+    material.preview_pdf_url = url;
+    return getPreviewDescriptor(material);
+  }
+
+  async function openPreview(material) {
+    let descriptor = getPreviewDescriptor(material);
     if (!descriptor.url) {
       toast('No file or link found for this material.', 'warning');
       return;
@@ -832,7 +871,6 @@
 
     const overlay = el('scmPreviewOverlay');
     const title = el('scmPreviewTitle');
-    const body = el('scmPreviewBody');
     const downloadBtn = el('scmPreviewDownloadBtn');
     if (title) title.textContent = 'Preview - ' + (material.title || 'Material');
 
@@ -840,6 +878,46 @@
       downloadBtn.style.display = canDownload(material) ? '' : 'none';
     }
 
+    if (overlay) {
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden', 'false');
+    }
+
+    if (requiresPreparedPreview(material)) {
+      renderPreviewLoading(material, descriptor.reason);
+
+      try {
+        const prepared = await prepareSignedPreview(material, token);
+        if (token !== S.previewToken) return;
+        if (!prepared || !prepared.embedUrl) throw new Error('No preview URL returned.');
+        descriptor = prepared;
+      } catch (error) {
+        if (token !== S.previewToken) return;
+
+        const publicOfficeUrl = isOfficeMaterialFile(material) ? String(descriptor.publicOfficeUrl || '') : '';
+        if (publicOfficeUrl && !isPrivateOrLocalUrl(publicOfficeUrl)) {
+          descriptor = {
+            type: 'office',
+            url: descriptor.url,
+            embedUrl: 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(publicOfficeUrl),
+            reason: ''
+          };
+        } else {
+          const fallbackMessage = isPdfMaterialFile(material)
+            ? 'PDF preview'
+            : 'Inline preview for this Office document';
+          const reason = error && error.message && error.status !== 401
+            ? error.message
+            : fallbackMessage + ' could not be prepared. You can still open it in a new tab'
+              + (canDownload(material) ? ' or download it.' : '.');
+          renderPreviewFallback(material, reason);
+          markMaterialCompletion(material, 'preview');
+          return;
+        }
+      }
+    }
+
+    const body = el('scmPreviewBody');
     if (body) {
       if (descriptor.type === 'video' || descriptor.type === 'image') {
         renderPreviewMedia(material, descriptor);
@@ -848,11 +926,6 @@
       } else {
         renderPreviewFallback(material, descriptor.reason || 'Preview is not supported for this material.');
       }
-    }
-
-    if (overlay) {
-      overlay.classList.add('open');
-      overlay.setAttribute('aria-hidden', 'false');
     }
 
     markMaterialCompletion(material, 'preview');

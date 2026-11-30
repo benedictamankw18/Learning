@@ -3,6 +3,9 @@
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
 // fixerMarker: 2026-11-23 quiz-results-csv-total-points
 // fixerMarker: 2026-11-23 truefalse-result-answer-label
+// fixerMarker: 2026-11-29 material-upload-preview-fix
+// fixerMarker: 2026-11-29 material-preview-libreoffice
+// fixerMarker: 2026-11-30 pdf-signed-preview
 /**
  * Standalone test runner for the LMS API.
  *
@@ -27,6 +30,8 @@ require_once __DIR__ . '/QuizShuffleTest.php';
 require_once __DIR__ . '/QuizBacktrackingTest.php';
 require_once __DIR__ . '/QuizAvailabilityTest.php';
 require_once __DIR__ . '/QuizShareTest.php';
+require_once __DIR__ . '/MaterialUploadPreviewTest.php';
+require_once __DIR__ . '/MaterialPreviewTest.php';
 require_once __DIR__ . '/QuizResultsExportTest.php';
 require_once __DIR__ . '/QuizResultReviewTest.php';
 require_once __DIR__ . '/QuestionCsvTest.php';

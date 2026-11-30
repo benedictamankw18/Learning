@@ -1,4 +1,5 @@
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+// fixerMarker: 2026-11-29 material-upload-preview-fix
 /* ============================================
    API Configuration
 ============================================ */
@@ -98,6 +99,43 @@ function resolveQuestionImageUrl(rawPath) {
         return path;
     }
     return origin + (path.startsWith('/') ? path : '/' + path);
+}
+
+// Course-material URLs are served by the API origin, not by the static
+// frontend. Normalize every stored shape to an absolute public /uploads/ URL.
+function resolveMaterialUploadUrl(rawPath) {
+    const value = String(rawPath == null ? '' : rawPath).trim();
+    if (!value) {
+        return '';
+    }
+    if (/^https?:\/\//i.test(value) || /^\/\//.test(value)) {
+        return value;
+    }
+
+    let path = value;
+    let suffix = '';
+    const suffixIndex = path.search(/[?#]/);
+    if (suffixIndex >= 0) {
+        suffix = path.slice(suffixIndex);
+        path = path.slice(0, suffixIndex);
+    }
+
+    path = path.replace(/^\/+/, '');
+    if (/^api\/upload\//i.test(path)) {
+        path = path.slice('api/upload/'.length);
+    }
+    if (!path) {
+        return '';
+    }
+
+    const normalized = /^uploads\//i.test(path)
+        ? path
+        : 'uploads/' + path;
+    const origin = getApiAssetOrigin();
+    if (!origin) {
+        return '/' + normalized + suffix;
+    }
+    return origin + '/' + normalized + suffix;
 }
 
 
@@ -450,6 +488,8 @@ if (typeof module !== 'undefined' && module.exports) {
         APP_NAME,
         API_BASE_URL,
         API_BASE_CANDIDATES,
+        getApiAssetOrigin,
+        resolveMaterialUploadUrl,
         API_ENDPOINTS,
         STORAGE_KEYS,
         USER_ROLES,
