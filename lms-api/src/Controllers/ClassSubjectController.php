@@ -1,5 +1,7 @@
 <?php
 
+// fixerMarker: 2026-11-30 pdf-signed-preview
+
 namespace App\Controllers;
 
 use App\Utils\Response;
@@ -12,6 +14,7 @@ use App\Repositories\NotificationRepository;
 use App\Repositories\InstitutionRepository;
 use App\Middleware\RoleMiddleware;
 use App\Security\AccessControl;
+use App\Services\MaterialPreviewService;
 
 class ClassSubjectController
 {
@@ -21,6 +24,7 @@ class ClassSubjectController
     private TeacherRepository $teacherRepo;
     private NotificationRepository $notificationRepo;
     private InstitutionRepository $institutionRepo;
+    private MaterialPreviewService $materialPreview;
 
     public function __construct()
     {
@@ -30,6 +34,7 @@ class ClassSubjectController
         $this->teacherRepo = new TeacherRepository();
         $this->notificationRepo = new NotificationRepository();
         $this->institutionRepo = new InstitutionRepository();
+        $this->materialPreview = new MaterialPreviewService();
     }
 
     private function notifyMaterialChanged(array $classSubject, string $action, array $actor): void
@@ -461,6 +466,48 @@ class ClassSubjectController
             }
         }
 
+        $isStudent = AccessControl::hasRole($user, 'student');
+        $userId = (int) ($user['user_id'] ?? 0);
+        $institutionId = (int) ($classSubject['institution_id'] ?? AccessControl::institutionId($user));
+
+        foreach ($materials as &$material) {
+            // Never expose the private cache path. Only a short-lived signed
+            // URL may reach the browser.
+            $previewPath = (string) ($material['preview_pdf_path'] ?? '');
+            unset(
+                $material['preview_pdf_path'],
+                $material['preview_generated_at'],
+                $material['preview_source_path'],
+                $material['preview_attempted_at']
+            );
+
+            if ($previewPath === '' || !$this->materialPreview->isCacheUsable($previewPath, $previewPath)) {
+                continue;
+            }
+
+            if ($isStudent) {
+                $isActive = (int) ($material['is_active'] ?? 1) === 1
+                    && strtolower((string) ($material['status'] ?? 'active')) !== 'inactive';
+                if (!$isActive) {
+                    continue;
+                }
+            }
+
+            try {
+                $signed = $this->materialPreview->signedPreviewUrl(
+                    (int) ($material['material_id'] ?? 0),
+                    (int) $id,
+                    $userId,
+                    $institutionId,
+                    $previewPath
+                );
+                $material['preview_pdf_url'] = $signed['preview_pdf_url'];
+            } catch (\Throwable $exception) {
+                error_log('Unable to sign material preview URL: ' . $exception->getMessage());
+            }
+        }
+        unset($material);
+
         Response::success(['data' => $materials]);
     }
 
@@ -686,6 +733,13 @@ class ClassSubjectController
         $success = $this->repo->updateMaterial($materialId, $data);
 
         if ($success) {
+            $fileChanged = array_key_exists('file_path', $data)
+                && (string) $data['file_path'] !== (string) ($material['file_path'] ?? '');
+            if ($fileChanged) {
+                $this->materialPreview->invalidate($material);
+                $this->repo->clearMaterialPreview($materialId);
+            }
+
             $this->notifyMaterialChanged($classSubject, 'updated', $user);
             Response::success(['message' => 'Material updated successfully']);
         } else {
@@ -733,6 +787,10 @@ class ClassSubjectController
             return;
         }
 
+        // Remove the private cached PDF before the database row is gone.
+        $this->materialPreview->invalidate($material);
+        $this->repo->clearMaterialPreview($materialId);
+
         $success = $this->repo->deleteMaterial($materialId);
 
         if ($success) {
@@ -740,6 +798,213 @@ class ClassSubjectController
         } else {
             Response::serverError('Failed to delete material');
         }
+    }
+
+    /**
+     * Prepare (and cache, if needed) a server-side PDF preview for a PDF or an
+     * Office document. Teachers, admins, and enrolled students may use it.
+     */
+    public function prepareMaterialPreview(array $user, int $courseId, int $materialId): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        $isStudent = $roleMiddleware->isStudent();
+        $isTeacher = $roleMiddleware->isTeacher();
+        $isStaff = $roleMiddleware->isAdmin() || AccessControl::isSuperAdmin($user);
+
+        if (!$isStudent && !$isTeacher && !$isStaff) {
+            Response::forbidden('You cannot preview this material');
+            return;
+        }
+
+        $material = $this->repo->findMaterialById($materialId);
+        if (!$material) {
+            Response::notFound('Material not found');
+            return;
+        }
+
+        if ((int) $material['course_id'] !== $courseId) {
+            Response::badRequest('Material does not belong to this class subject');
+            return;
+        }
+
+        if (!AccessControl::isSuperAdmin($user)
+            && (int) $material['institution_id'] !== AccessControl::institutionId($user)) {
+            Response::notFound('Material not found');
+            return;
+        }
+
+        $materialIsActive = (int) ($material['is_active'] ?? 1) === 1
+            && strtolower((string) ($material['status'] ?? 'active')) !== 'inactive';
+
+        if ($isStudent && !$materialIsActive) {
+            Response::notFound('Material not found');
+            return;
+        }
+
+        if ($isStudent) {
+            $studentId = isset($user['student_id']) ? (int) $user['student_id'] : 0;
+            if ($studentId <= 0) {
+                $studentId = $this->repo->getStudentIdByUserId((int) ($user['user_id'] ?? 0)) ?? 0;
+            }
+
+            if ($studentId <= 0 || !$this->repo->isStudentEnrolledInCourse($courseId, $studentId)) {
+                Response::forbidden('You are not actively enrolled in this class subject');
+                return;
+            }
+        }
+
+        if ($isTeacher && !$isStaff) {
+            $classSubject = $this->repo->findById($courseId);
+            if (!$classSubject || (int) ($classSubject['teacher_id'] ?? 0) !== (int) ($user['teacher_id'] ?? 0)) {
+                Response::forbidden('You can only preview materials in your own class subjects');
+                return;
+            }
+        }
+
+        if (!$this->materialPreview->isPreviewableMaterial($material)) {
+            Response::error('Preview is only available for PDF and Office documents.', 422);
+            return;
+        }
+
+        $institutionId = (int) $material['institution_id'];
+        $sourcePath = $this->materialPreview->resolveSourcePath((string) ($material['file_path'] ?? ''), $institutionId);
+        if ($sourcePath === null) {
+            Response::error('The source file is unavailable for preview.', 422);
+            return;
+        }
+
+        $fingerprint = $this->materialPreview->sourceFingerprint($sourcePath);
+        if ($fingerprint === null) {
+            $this->repo->markMaterialPreviewAttempted($materialId);
+            Response::error('This file is too large to preview.', 422);
+            return;
+        }
+
+        $expectedPath = $this->materialPreview->cacheRelativePath($institutionId, $materialId, $fingerprint);
+        $cachedPath = (string) ($material['preview_pdf_path'] ?? '');
+
+        if ($cachedPath !== '' && $cachedPath !== $expectedPath) {
+            $this->materialPreview->invalidate($material);
+            $this->repo->clearMaterialPreview($materialId);
+            $cachedPath = '';
+            $material['preview_attempted_at'] = null;
+        }
+
+        if ($this->materialPreview->isCacheUsable($cachedPath, $expectedPath)) {
+            try {
+                $signed = $this->materialPreview->signedPreviewUrl(
+                    $materialId,
+                    $courseId,
+                    (int) ($user['user_id'] ?? 0),
+                    $institutionId,
+                    $expectedPath
+                );
+                Response::success($signed, 'Preview is ready.');
+            } catch (\Throwable $exception) {
+                error_log('Unable to sign material preview URL: ' . $exception->getMessage());
+                Response::serverError('Preview is temporarily unavailable');
+            }
+            return;
+        }
+
+        if ($this->materialPreview->isRecentAttempt($material['preview_attempted_at'] ?? null)) {
+            Response::error('Preview is not available for this file yet. Please try again later.', 409);
+            return;
+        }
+
+        $this->repo->markMaterialPreviewAttempted($materialId);
+
+        try {
+            $prepared = $this->materialPreview->isPdfMaterial($material)
+                ? $this->materialPreview->ensureCachedPdf($sourcePath, $expectedPath)
+                : $this->materialPreview->ensureConverted($sourcePath, $expectedPath);
+        } catch (\Throwable $exception) {
+            error_log('Material preview preparation failed: ' . $exception->getMessage());
+            $prepared = false;
+        }
+
+        if (!$prepared) {
+            Response::error('Preview could not be generated for this file.', 422);
+            return;
+        }
+
+        if (!$this->repo->saveMaterialPreview($materialId, $expectedPath, (string) ($material['file_path'] ?? ''))) {
+            Response::serverError('Failed to save preview metadata');
+            return;
+        }
+
+        try {
+            $signed = $this->materialPreview->signedPreviewUrl(
+                $materialId,
+                $courseId,
+                (int) ($user['user_id'] ?? 0),
+                $institutionId,
+                $expectedPath
+            );
+        } catch (\Throwable $exception) {
+            error_log('Unable to sign material preview URL: ' . $exception->getMessage());
+            Response::serverError('Preview is temporarily unavailable');
+            return;
+        }
+
+        Response::success($signed, 'Preview generated successfully.');
+    }
+
+    /**
+     * Stream a cached preview PDF using only a short-lived signed token.
+     * Iframes cannot send the Authorization header, so this route is public
+     * but verifies the HMAC token and its binding to the current material row.
+     */
+    public function streamMaterialPreview(int $materialId): void
+    {
+        $token = (string) ($_GET['token'] ?? '');
+        $claims = $this->materialPreview->verifyToken($token);
+        if ($claims === null) {
+            Response::notFound('Preview link is invalid or expired');
+            return;
+        }
+
+        $material = $this->repo->findMaterialById($materialId);
+        if (!$material) {
+            Response::notFound('Preview not found');
+            return;
+        }
+
+        $relativePath = (string) ($material['preview_pdf_path'] ?? '');
+        if ($relativePath === '') {
+            Response::notFound('Preview not found');
+            return;
+        }
+
+        if (!$this->materialPreview->tokenMatches(
+            $claims,
+            $materialId,
+            (int) ($material['course_id'] ?? 0),
+            (int) ($material['institution_id'] ?? 0),
+            $relativePath
+        )) {
+            Response::notFound('Preview link is invalid or expired');
+            return;
+        }
+
+        if (!$this->materialPreview->isCacheUsable($relativePath, $relativePath)) {
+            Response::notFound('Preview file is no longer available');
+            return;
+        }
+
+        $absolutePath = $this->materialPreview->resolveCachePath($relativePath);
+        if ($absolutePath === null) {
+            Response::notFound('Preview file is no longer available');
+            return;
+        }
+
+        header('Content-Type: application/pdf');
+        header('Content-Length: ' . (string) filesize($absolutePath));
+        header('Cache-Control: private, no-store, max-age=0');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: inline; filename="preview.pdf"');
+        readfile($absolutePath);
+        exit;
     }
 
     /**

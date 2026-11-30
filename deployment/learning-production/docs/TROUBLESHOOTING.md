@@ -107,6 +107,33 @@ Images are served from `/uploads/...` on the API origin; the proxy routes `/uplo
 curl -I http://127.0.0.1/uploads/<institution_id>/<category>/<file>
 ```
 
+## Office preview is slow, unavailable, or consumes too much memory
+
+Office conversion runs headless LibreOffice inside the API container. It is serialized and cached, so the first preview is slow and later previews are fast.
+
+1. Confirm the binary and cache directory:
+   ```bash
+   cd /opt/learning
+   docker compose exec api soffice --version
+   ls -ld lms-api/material-preview-cache
+   sudo chown -R www-data:www-data lms-api/material-preview-cache
+   ```
+2. Apply the additive schema migration after upgrading an existing volume:
+   ```bash
+   docker compose exec api php migrations/add_material_preview_columns.php
+   ```
+3. If a conversion fails, check the API log:
+   ```bash
+   docker compose logs --tail=200 api | grep -i 'material preview'
+   ```
+4. Watch resource use during the first conversion:
+   ```bash
+   docker stats --no-stream learning-api
+   ```
+   Do not raise the API memory limit until the 60-minute RDS capacity gate has passed again. If LibreOffice causes memory pressure, keep the database columns, revert the image/code change, and use **Open in New Tab** for Office files.
+
+The cache is private and never served from `/uploads`. Browsers receive only a five-minute signed URL.
+
 ## Nothing starts after power on
 
 Check in this exact order:

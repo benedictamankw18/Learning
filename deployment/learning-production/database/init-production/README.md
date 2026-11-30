@@ -16,17 +16,32 @@ MariaDB runs every file in `/docker-entrypoint-initdb.d/` in filename order, **o
 
 **Do NOT copy the repo's `db/init/02-insert.sql`.** It is demo data: it contains a demo institution, a super-admin account whose password hash is committed in the repository, and a settings row with `allow_registration: 1`. `02-rbac.sql` keeps the roles/permissions needed by the application without those risks.
 
+## Before first start
+
+The API image now contains LibreOffice and writes generated PDFs to a private
+cache. Create the host directory with the correct owner before `docker compose up`:
+
+```bash
+cd /opt/learning
+sudo mkdir -p lms-api/material-preview-cache
+sudo chown -R www-data:www-data lms-api/material-preview-cache
+sudo chmod 750 lms-api/material-preview-cache
+```
+
+This directory is not exposed under `/uploads` and is only served through short-lived signed URLs.
+
 ## After first start
 
-Apply the additive migration that the current schema needs:
+Apply the additive migrations that the current schema needs:
 
 ```bash
 cd /opt/learning
 docker compose exec api php migrations/add_course_section_to_questions.php
 docker compose exec api php migrations/create_quiz_shares.php
+docker compose exec api php migrations/add_material_preview_columns.php
 ```
 
-These add the lesson-plan Topic / Unit / Week link and the Quiz Details sharing table. Both are additive and safe on a fresh database. Then create the real super admin:
+These add the lesson-plan Topic / Unit / Week link, the Quiz Details sharing table, and the private Office-preview cache metadata. All three are additive and safe on a fresh database. Then create the real super admin:
 
 ```bash
 docker compose exec api php scripts/create_superadmin.php --email=ADMIN_EMAIL

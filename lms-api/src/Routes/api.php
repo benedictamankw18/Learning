@@ -1,6 +1,7 @@
 <?php
 
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+// fixerMarker: 2026-11-29 material-preview-libreoffice
 return [
     // Auth routes (Public)
     // Public self-registration is intentionally disabled. Students are created
@@ -193,6 +194,7 @@ return [
     'GET /class-subjects/{id}/materials/required-progress' => ['controller' => 'ClassSubjectController', 'method' => 'getRequiredMaterialProgress', 'auth' => true],
     'POST /class-subjects/{id}/materials' => ['controller' => 'ClassSubjectController', 'method' => 'createMaterial', 'auth' => true],
     'POST /class-subjects/{courseId}/materials/{materialId}/complete' => ['controller' => 'ClassSubjectController', 'method' => 'completeMaterial', 'auth' => true],
+    'POST /class-subjects/{courseId}/materials/{materialId}/preview' => ['controller' => 'ClassSubjectController', 'method' => 'prepareMaterialPreview', 'auth' => true],
     'PUT /class-subjects/{courseId}/materials/{materialId}' => ['controller' => 'ClassSubjectController', 'method' => 'updateMaterial', 'auth' => true],
     'DELETE /class-subjects/{courseId}/materials/{materialId}' => ['controller' => 'ClassSubjectController', 'method' => 'deleteMaterial', 'auth' => true],
     'GET /class-subjects/{id}/content' => ['controller' => 'ClassSubjectController', 'method' => 'getContent', 'auth' => true],
@@ -222,8 +224,11 @@ return [
     'GET /courses/{id}/materials/required-progress' => ['controller' => 'ClassSubjectController', 'method' => 'getRequiredMaterialProgress', 'auth' => true],
     'POST /courses/{id}/materials' => ['controller' => 'ClassSubjectController', 'method' => 'createMaterial', 'auth' => true],
     'POST /courses/{courseId}/materials/{materialId}/complete' => ['controller' => 'ClassSubjectController', 'method' => 'completeMaterial', 'auth' => true],
+    'POST /courses/{courseId}/materials/{materialId}/preview' => ['controller' => 'ClassSubjectController', 'method' => 'prepareMaterialPreview', 'auth' => true],
     'PUT /courses/{courseId}/materials/{materialId}' => ['controller' => 'ClassSubjectController', 'method' => 'updateMaterial', 'auth' => true],
     'DELETE /courses/{courseId}/materials/{materialId}' => ['controller' => 'ClassSubjectController', 'method' => 'deleteMaterial', 'auth' => true],
+    // Token-only PDF stream for iframes. The token is HMAC-signed and short-lived.
+    'GET /materials/{materialId}/preview.pdf' => ['controller' => 'ClassSubjectController', 'method' => 'streamMaterialPreview', 'auth' => false],
     'GET /courses/{id}/assessments' => ['controller' => 'ClassSubjectController', 'method' => 'getAssessments', 'auth' => true],
     'GET /courses/{id}/reviews' => ['controller' => 'ClassSubjectController', 'method' => 'getReviews', 'auth' => true],
     'POST /courses/{id}/reviews' => ['controller' => 'ClassSubjectController', 'method' => 'createReview', 'auth' => true],

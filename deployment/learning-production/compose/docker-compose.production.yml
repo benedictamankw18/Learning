@@ -59,6 +59,8 @@ services:
     volumes:
       - ./lms-api/uploads:/var/www/html/uploads
       - ./lms-api/logs:/var/www/html/logs
+      # Private LibreOffice preview cache. Not exposed under /uploads.
+      - ./lms-api/material-preview-cache:/var/www/html/material-preview-cache
 
     mem_limit: 1024m
     cpus: 1.5

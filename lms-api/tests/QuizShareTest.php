@@ -1,6 +1,7 @@
 <?php
 
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+// fixerMarker: 2026-11-29 autoassessment-shared-quizzes
 declare(strict_types=1);
 
 test('quiz sharing schema and routes are declared', function () {
@@ -53,4 +54,19 @@ test('quiz details exposes the share popup and API helpers', function () {
     assertContains('function openShareModal', $js);
     assertContains('function loadShareData', $js);
     assertContains('function saveShare', $js);
+});
+
+test('Auto Assessment includes shared quizzes for the target class', function () {
+    $root = dirname(__DIR__);
+
+    $controller = (string) file_get_contents($root . '/src/Controllers/TeacherAssessmentController.php');
+    assertContains('SELECT quiz_id, course_id FROM quizzes', $controller);
+    assertContains('SELECT quiz_id, course_id FROM quiz_shares', $controller);
+    assertContains('INNER JOIN class_subjects cs ON cs.course_id = qc.course_id', $controller);
+    assertContains('WHERE qc.course_id = :course_id', $controller);
+    assertContains('AND cs.institution_id = :institution_id', $controller);
+    assertFalse(
+        strpos($controller, 'INNER JOIN class_subjects cs ON cs.course_id = q.course_id') !== false,
+        'Auto Assessment must not restrict quizzes to their original class'
+    );
 });

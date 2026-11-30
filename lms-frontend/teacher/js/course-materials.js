@@ -1,3 +1,5 @@
+// fixerMarker: 2026-11-29 material-upload-preview-fix
+// fixerMarker: 2026-11-30 pdf-signed-preview
 /* ============================================
    Teacher Course Materials Page
    SPA fragment: teacher/page/course-materials.html
@@ -33,6 +35,8 @@
     sectionManagerCourseId: null,
     selectedCourseId: null,
     downloadCounts: {},
+    previewUrl: '',
+    previewMaterialId: 0,
   };
 
   function esc(value) {
@@ -156,6 +160,34 @@
     if (ext === 'ppt' || ext === 'pptx') return 'ppt';
     if (ext === 'xls' || ext === 'xlsx') return 'sheet';
     return 'other';
+  }
+
+  function getMaterialUrl(material) {
+    const raw = String(material?.external_link || material?.file_path || '').trim();
+    return resolveMaterialUploadUrl(raw);
+  }
+
+  function getMaterialExtension(material, url) {
+    const fromName = String(material?.file_name || '').trim();
+    if (fromName && fromName.indexOf('.') > -1) {
+      return fromName.split('.').pop().toLowerCase();
+    }
+
+    const noQuery = String(url || '').split('?')[0].split('#')[0];
+    if (noQuery.indexOf('.') > -1) {
+      return noQuery.split('.').pop().toLowerCase();
+    }
+    return '';
+  }
+
+  function isPreviewableMaterial(material) {
+    const url = getMaterialUrl(material);
+    if (!url) return false;
+
+    const ext = getMaterialExtension(material, url);
+    const previewable = ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'avi', 'mov', 'wmv'];
+    return previewable.includes(ext)
+      || /\.(pdf|jpg|jpeg|png|gif|webp|mp4|avi|mov|wmv)(\?|#|$)/i.test(String(url).toLowerCase());
   }
 
   function formatBytes(bytes) {
@@ -350,6 +382,7 @@
           is_active: Number(row.is_active ?? 1) === 1,
           uploaded_by_name: row.uploaded_by_name || '',
           status: row.status || 'active',
+          preview_pdf_url: row.preview_pdf_url || '',
         };
       });
     });
@@ -615,7 +648,8 @@
         + '<div>' + permissionBadge(item.permission) + '</div>'
         + '<div>' + downloads + '</div>'
         + '<div class="tcm-actions">'
-        + (item.external_link || item.file_path ? '<button type="button" class="btn btn-sm btn-outline" data-action="open"><i class="fas fa-arrow-up-right-from-square"></i></button>' : '')
+        + (isPreviewableMaterial(item) ? '<button type="button" class="btn btn-sm btn-outline" data-action="preview" title="Preview"><i class="fas fa-eye"></i></button>' : '')
+        + (item.external_link || item.file_path ? '<button type="button" class="btn btn-sm btn-outline" data-action="open" title="Open in new tab"><i class="fas fa-arrow-up-right-from-square"></i></button>' : '')
         + '<button type="button" class="btn btn-sm btn-outline" data-action="edit"><i class="fas fa-pen"></i></button>'
         + '<button type="button" class="btn btn-sm btn-danger" data-action="delete"><i class="fas fa-trash"></i></button>'
         + '</div>'
@@ -1262,19 +1296,107 @@
     }
   }
 
+  function renderTeacherPreviewLoading() {
+    const body = el('tcmPreviewBody');
+    if (!body) return;
+    body.innerHTML = ''
+      + '<div class="tcm-empty"><i class="fas fa-spinner fa-spin"></i>'
+      + '<span>Preparing a secure inline preview...</span></div>';
+  }
+
+  function renderTeacherPreview(material, url) {
+    const body = el('tcmPreviewBody');
+    if (!body) return;
+
+    body.innerHTML = '';
+    const ext = getMaterialExtension(material, url);
+
+    if (ext === 'pdf') {
+      const frame = document.createElement('iframe');
+      frame.className = 'tcm-preview-frame';
+      frame.title = 'Preview of ' + (material?.title || 'material');
+      frame.setAttribute('allowfullscreen', 'true');
+      frame.src = url;
+      body.appendChild(frame);
+      return;
+    }
+
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
+      const image = document.createElement('img');
+      image.className = 'tcm-preview-frame';
+      image.src = url;
+      image.alt = material?.title || 'Material image preview';
+      image.style.objectFit = 'contain';
+      body.appendChild(image);
+      return;
+    }
+
+    if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) {
+      const video = document.createElement('video');
+      video.className = 'tcm-preview-frame';
+      video.controls = true;
+      video.preload = 'metadata';
+      video.src = url;
+      body.appendChild(video);
+      return;
+    }
+
+    body.innerHTML = ''
+      + '<div class="tcm-empty"><i class="fas fa-file-circle-question"></i>'
+      + '<span>Preview is available for PDF, image, and video files. Use Open in New Tab for this material.</span>'
+      + '</div>';
+  }
+
+  async function openPreview(materialId) {
+    const material = S.materials.find(function (item) { return Number(item.material_id) === Number(materialId); });
+    if (!material) return;
+
+    const directUrl = getMaterialUrl(material);
+    if (!directUrl) {
+      toast('No file/link available for this material.', 'warning');
+      return;
+    }
+
+    S.previewUrl = directUrl;
+    S.previewMaterialId = material.material_id;
+    if (el('tcmPreviewTitle')) {
+      el('tcmPreviewTitle').textContent = 'Preview - ' + (material.title || 'Material');
+    }
+    showOverlay('tcmPreviewOverlay');
+
+    if (getMaterialExtension(material, directUrl) === 'pdf') {
+      renderTeacherPreviewLoading();
+      try {
+        const response = await CourseContentAPI.prepareMaterialPreview(
+          Number(material.course_id || 0),
+          Number(material.material_id || 0)
+        );
+        const data = response?.data || response || {};
+        const signedUrl = String(data.preview_pdf_url || '');
+        if (!signedUrl) throw new Error('No preview URL returned.');
+        material.preview_pdf_url = signedUrl;
+        renderTeacherPreview(material, signedUrl);
+      } catch (_) {
+        renderTeacherPreview(material, directUrl);
+      }
+      return;
+    }
+
+    renderTeacherPreview(material, directUrl);
+  }
+
+  function closePreview() {
+    hideOverlay('tcmPreviewOverlay');
+    if (el('tcmPreviewBody')) el('tcmPreviewBody').innerHTML = '';
+    S.previewUrl = '';
+    S.previewMaterialId = 0;
+  }
+
   function openMaterial(materialId) {
     const material = S.materials.find(function (item) { return Number(item.material_id) === Number(materialId); });
     if (!material) return;
 
-    let url = '';
-    const raw = String(material.external_link || material.file_path || '').trim();
-    if (/^https?:\/\//i.test(raw)) {
-      url = raw;
-    } else if (raw) {
-      const normalized = raw.replace(/^\/+/, '');
-      url = /^uploads\//i.test(normalized) ? ('/' + normalized) : ('/uploads/' + normalized);
-    }
-
+    const url = getMaterialUrl(material);
     if (!url) {
       toast('No file/link available for this material.', 'warning');
       return;
@@ -1336,6 +1458,10 @@
       if (!materialId) return;
 
       const action = btn.getAttribute('data-action');
+      if (action === 'preview') {
+        openPreview(materialId);
+        return;
+      }
       if (action === 'open') {
         openMaterial(materialId);
         return;
@@ -1381,6 +1507,14 @@
     el('tcmShareCourses')?.addEventListener('change', updateShareCount);
     el('tcmShareSelectAllBtn')?.addEventListener('click', function () { setAllShareCourses(true); });
     el('tcmShareClearBtn')?.addEventListener('click', function () { setAllShareCourses(false); });
+
+    el('tcmPreviewCloseBtn')?.addEventListener('click', closePreview);
+    el('tcmPreviewOverlay')?.addEventListener('click', function (event) {
+      if (event.target === el('tcmPreviewOverlay')) closePreview();
+    });
+    el('tcmPreviewOpenTabBtn')?.addEventListener('click', function () {
+      if (S.previewUrl) window.open(S.previewUrl, '_blank', 'noopener');
+    });
 
     el('tcmEditorClose')?.addEventListener('click', closeEditor);
     el('tcmEditorCancel')?.addEventListener('click', closeEditor);

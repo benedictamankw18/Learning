@@ -637,7 +637,7 @@ class InstitutionController
             ->max('timezone', 50)
             ->numeric('academic_year_start_month')
             ->numeric('academic_year_end_month')
-            ->max('grading_system', 20)
+            ->max('grading_system', 150)
             ->max('locale', 10)
             ->max('currency', 10)
             ->max('date_format', 20)

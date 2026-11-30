@@ -420,6 +420,7 @@ class ClassSubjectRepository
         $stmt = $this->db->prepare("
             SELECT 
                 m.material_id,
+                m.course_id,
                 m.section_id,
                 m.title,
                 m.description,
@@ -435,6 +436,10 @@ class ClassSubjectRepository
                 m.download_count,
                 m.order_index,
                 m.tags,
+                m.preview_pdf_path,
+                m.preview_generated_at,
+                m.preview_source_path,
+                m.preview_attempted_at,
                 m.created_at,
                 CONCAT(u.first_name, ' ', u.last_name) as uploaded_by_name,
                 u.user_id as uploaded_by_id
@@ -602,6 +607,10 @@ class ClassSubjectRepository
                 m.access_permission,
                 m.download_count,
                 m.tags,
+                m.preview_pdf_path,
+                m.preview_generated_at,
+                m.preview_source_path,
+                m.preview_attempted_at,
                 m.created_at,
                 m.updated_at,
                 cs.institution_id,
@@ -616,6 +625,59 @@ class ClassSubjectRepository
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $result ?: null;
+    }
+
+    /**
+     * Persist a successfully generated preview PDF path.
+     */
+    public function saveMaterialPreview(int $materialId, string $previewPath, string $sourcePath): bool
+    {
+        $stmt = $this->db->prepare("
+            UPDATE course_materials
+            SET preview_pdf_path = :preview_path,
+                preview_generated_at = NOW(),
+                preview_source_path = :source_path,
+                preview_attempted_at = NOW()
+            WHERE material_id = :material_id
+        ");
+
+        return $stmt->execute([
+            'preview_path' => $previewPath,
+            'source_path' => $sourcePath,
+            'material_id' => $materialId,
+        ]);
+    }
+
+    /**
+     * Record that a conversion was attempted, so repeated failures do not keep
+     * spawning LibreOffice for the same document.
+     */
+    public function markMaterialPreviewAttempted(int $materialId): bool
+    {
+        $stmt = $this->db->prepare("
+            UPDATE course_materials
+            SET preview_attempted_at = NOW()
+            WHERE material_id = :material_id
+        ");
+
+        return $stmt->execute(['material_id' => $materialId]);
+    }
+
+    /**
+     * Clear preview metadata after a source file is replaced or deleted.
+     */
+    public function clearMaterialPreview(int $materialId): bool
+    {
+        $stmt = $this->db->prepare("
+            UPDATE course_materials
+            SET preview_pdf_path = NULL,
+                preview_generated_at = NULL,
+                preview_source_path = NULL,
+                preview_attempted_at = NULL
+            WHERE material_id = :material_id
+        ");
+
+        return $stmt->execute(['material_id' => $materialId]);
     }
 
     /**

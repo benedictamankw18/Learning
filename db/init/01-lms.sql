@@ -1,4 +1,5 @@
 -- fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+-- fixerMarker: 2026-11-29 material-preview-libreoffice
 -- phpMyAdmin SQL Dump
 -- version 5.2.1
 -- https://www.phpmyadmin.net/
@@ -1068,6 +1069,10 @@ CREATE TABLE IF NOT EXISTS `course_materials` (
   `access_permission` enum('view','download') NOT NULL DEFAULT 'download',
   `download_count` int(11) NOT NULL DEFAULT 0,
   `tags` varchar(255) DEFAULT NULL,
+  `preview_pdf_path` varchar(500) DEFAULT NULL,
+  `preview_generated_at` datetime DEFAULT NULL,
+  `preview_source_path` varchar(500) DEFAULT NULL,
+  `preview_attempted_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`material_id`),
@@ -1548,7 +1553,7 @@ CREATE TABLE IF NOT EXISTS `institution_settings` (
   `timezone` varchar(50) DEFAULT 'Africa/Accra',
   `academic_year_start_month` int(11) DEFAULT 9,
   `academic_year_end_month` int(11) DEFAULT 6,
-  `grading_system` varchar(20) DEFAULT 'percentage',
+  `grading_system` varchar(150) DEFAULT 'percentage',
   `locale` varchar(10) DEFAULT 'en_US',
   `currency` varchar(10) DEFAULT 'GHS',
   `date_format` varchar(20) DEFAULT 'Y-m-d',

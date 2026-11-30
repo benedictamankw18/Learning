@@ -1,3 +1,4 @@
+// fixerMarker: 2026-11-30 assessment-autofill-max-score
 // Teacher Assessment Management JavaScript
 (function () {
     'use strict';
@@ -1567,7 +1568,7 @@ async function showAutoFillModal(e) {
             label.innerHTML = `
                 <span class="as-option-icon"><i class="fas ${typeIcon}"></i></span>
                 <div class="as-option-title">${group.name}</div>
-                <div class="as-option-meta">${group.type === 'assignment' ? 'Assignment' : 'Quiz'} - ${group.studentCount} graded students</div>
+                <div class="as-option-meta">${group.type === 'assignment' ? 'Assignment' : 'Quiz'} - ${group.studentCount} graded students - ${group.max_score} marks</div>
                 <div class="as-option-desc">${group.description || 'No description provided.'}</div>
             `;
 
@@ -1604,9 +1605,12 @@ function confirmAutoFill() {
         return;
     }
 
+    // Always apply the selected item's max score, even when the category
+    // already has a value (for example, derived from existing assessments).
     const maxInput = document.querySelector(`.max-score-input[data-category-id="${categoryId}"]`);
-    if (maxInput && !maxInput.value) {
-        maxInput.value = item.max_score || '';
+    const autoMaxScore = Number(item.max_score);
+    if (maxInput && Number.isFinite(autoMaxScore) && autoMaxScore > 0) {
+        maxInput.value = autoMaxScore;
         restrictScoreInputs({ target: maxInput });
     }
 

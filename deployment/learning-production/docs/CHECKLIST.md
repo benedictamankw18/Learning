@@ -47,6 +47,9 @@ Print this or save a copy outside the server. Tick each item only when verified.
 - [ ] Frontend image was built with `--build` so `env.js` is regenerated with `APP_ENV=production` (no demo credentials)
 - [ ] Login page shows no quick-login / demo buttons
 - [ ] `docker compose config` validates without errors
+- [ ] `lms-api/material-preview-cache` exists and is owned by `www-data:www-data`
+- [ ] `docker compose exec api soffice --version` succeeds
+- [ ] Additive migrations applied, including `add_material_preview_columns.php`
 - [ ] `db` healthy; `api`, `frontend`, `proxy`, `mailhog` running
 - [ ] `curl -i http://127.0.0.1/api/auth/me` → 401
 - [ ] `curl -I http://127.0.0.1/` → 200

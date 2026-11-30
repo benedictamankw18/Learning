@@ -3,6 +3,12 @@
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
 // fixerMarker: 2026-11-23 quiz-results-csv-total-points
 // fixerMarker: 2026-11-23 truefalse-result-answer-label
+// fixerMarker: 2026-11-29 material-upload-preview-fix
+// fixerMarker: 2026-11-29 material-preview-libreoffice
+// fixerMarker: 2026-11-30 pdf-signed-preview
+// fixerMarker: 2026-11-30 institution-settings-double-init
+// fixerMarker: 2026-11-30 grading-system-limit-150
+// fixerMarker: 2026-11-30 assessment-autofill-max-score
 /**
  * Standalone test runner for the LMS API.
  *
@@ -27,6 +33,8 @@ require_once __DIR__ . '/QuizShuffleTest.php';
 require_once __DIR__ . '/QuizBacktrackingTest.php';
 require_once __DIR__ . '/QuizAvailabilityTest.php';
 require_once __DIR__ . '/QuizShareTest.php';
+require_once __DIR__ . '/MaterialUploadPreviewTest.php';
+require_once __DIR__ . '/MaterialPreviewTest.php';
 require_once __DIR__ . '/QuizResultsExportTest.php';
 require_once __DIR__ . '/QuizResultReviewTest.php';
 require_once __DIR__ . '/QuestionCsvTest.php';
@@ -34,6 +42,8 @@ require_once __DIR__ . '/QuestionBankSchemaTest.php';
 require_once __DIR__ . '/QuestionBankTest.php';
 require_once __DIR__ . '/QuestionBankMetadataTest.php';
 require_once __DIR__ . '/StudentIdTest.php';
+require_once __DIR__ . '/InstitutionSettingsTest.php';
+require_once __DIR__ . '/AssessmentAutoFillTest.php';
 require_once __DIR__ . '/StaticChecksTest.php';
 
 exit(runTests());

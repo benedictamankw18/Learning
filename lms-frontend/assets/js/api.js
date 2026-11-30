@@ -1,4 +1,5 @@
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+// fixerMarker: 2026-11-29 material-preview-libreoffice
 /* ============================================
    API Service Layer
    HTTP request wrapper with authentication
@@ -725,6 +726,7 @@ const CourseContentAPI = {
     deleteSection: (courseId, sectionId) => API.delete(`/api/courses/${courseId}/sections/${sectionId}`),
     getMaterials: (courseId) => API.get(`/api/courses/${courseId}/materials`),
     createMaterial: (courseId, data) => API.post(`/api/courses/${courseId}/materials`, data),
+    prepareMaterialPreview: (courseId, materialId) => API.post(`/api/courses/${courseId}/materials/${materialId}/preview`),
     updateMaterial: (courseId, materialId, data) => API.put(`/api/courses/${courseId}/materials/${materialId}`, data),
     deleteMaterial: (courseId, materialId) => API.delete(`/api/courses/${courseId}/materials/${materialId}`),
     getRequiredProgress: (courseId) => API.get(`/api/courses/${courseId}/materials/required-progress`),

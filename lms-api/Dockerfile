@@ -1,7 +1,13 @@
 # fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
+# fixerMarker: 2026-11-29 material-preview-libreoffice
 FROM php:8.2-apache
 
-RUN apt-get update && apt-get install -y git unzip libzip-dev default-mysql-client libonig-dev \
+# Targeted LibreOffice components keep the image smaller than the full meta-package.
+# Generated preview PDFs stay in a private cache and are never served from /uploads.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git unzip libzip-dev default-mysql-client libonig-dev \
+        libreoffice-writer libreoffice-calc libreoffice-impress \
+        fonts-dejavu fonts-liberation \
     && docker-php-ext-install pdo pdo_mysql mbstring \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
@@ -30,6 +36,10 @@ RUN a2enmod headers setenvif \
         '    </FilesMatch>' \
         '    Header always set X-Content-Type-Options "nosniff"' \
         '</Directory>' \
+        '<Directory /var/www/html/material-preview-cache>' \
+        '    Options -Indexes' \
+        '    Require all denied' \
+        '</Directory>' \
         > /etc/apache2/conf-available/uploads.conf \
     && a2enconf uploads
 
@@ -47,8 +57,9 @@ WORKDIR /var/www/html
 
 COPY . .
 
-RUN mkdir -p /var/www/html/uploads /var/www/html/logs \
-    && chown -R www-data:www-data /var/www/html/uploads /var/www/html/logs \
-    && chmod -R 755 /var/www/html/public /var/www/html/uploads
+RUN mkdir -p /var/www/html/uploads /var/www/html/logs /var/www/html/material-preview-cache \
+    && chown -R www-data:www-data /var/www/html/uploads /var/www/html/logs /var/www/html/material-preview-cache \
+    && chmod -R 755 /var/www/html/public /var/www/html/uploads \
+    && chmod 750 /var/www/html/material-preview-cache
 
 EXPOSE 80
