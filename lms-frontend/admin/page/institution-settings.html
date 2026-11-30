@@ -1,3 +1,4 @@
+    <!-- fixerMarker: 2026-11-30 institution-settings-double-init -->
     <style>
     :root{
       --bg:#f4f6fb;
@@ -93,7 +94,7 @@
     .error-message{color:var(--danger);font-size:13px;margin-top:6px;display:none}
     .form-group.has-error .error-message{display:block}
     .file-upload-group{display:flex;flex-direction:column;gap:8px}
-    .file-input-btn{padding:10px;border-radius:8px;border:1px dashed #d1e8ea;background:#01a901;cursor:pointer;font-size: 0.8rem;color:#fff;}
+    .file-input-btn{padding:10px;border-radius:8px;border:1px dashed #d1e8ea;background:#01a901;cursor:pointer;font-family:inherit;font-size: 0.8rem;color:#fff;}
     .file-preview{max-width:220px;max-height:120px;border-radius:8px;border:1px solid #e6eef2;padding:6px;display:none}
     .file-preview.show{display:block}
     .toggle-switch{display:flex;align-items:center;gap:10px; width:fit-content}
@@ -227,10 +228,10 @@
                                 </div>
 
                                 <input type="file" id="logoUpload" class="btn-upload" name="logo_file" accept="image/jpeg,image/png" style="display: none;"/>
-                                <div class="file-input-btn">
+                                <button type="button" class="file-input-btn" aria-label="Upload new school logo">
                                     <i class="fas fa-upload"></i>
                                     Upload New Logo
-                                </div>
+                                </button>
                             </div>
                             <span class="form-hint">Recommended size: 512x512px, PNG or JPG, max 5MB</span>
                             <div class="help-text" id="logoUrl" style="font-size: 11px; color: #999;" style="display:none;"></div>
@@ -245,10 +246,10 @@
                                 </div>
 
                                 <input type="file" id="bannerUpload" class="btn-upload" name="banner_file" accept="image/jpeg,image/png" style="display: none;"/>
-                                <div class="file-input-btn">
+                                <button type="button" class="file-input-btn" aria-label="Upload new banner image">
                                     <i class="fas fa-upload"></i>
                                     Upload New Banner
-                                </div>
+                                </button>
                             </div>
                             <span class="form-hint">Recommended size: 512x512px, PNG or JPG, max 5MB</span>
                             <div class="help-text" id="bannerUrl" style="font-size: 11px; color: #999;" style="display:none;"></div>
@@ -513,4 +514,4 @@
         </form>
     </div>
 
-    <script src="../../js/institution-settings.js?v=20260508"></script>
+    <script src="../../js/institution-settings.js?v=20261130r2"></script>

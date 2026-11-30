@@ -1,3 +1,4 @@
+// fixerMarker: 2026-11-30 institution-settings-double-init
 /**
  * Institution Settings Controller
  * Handles loading, editing, and saving institution settings
@@ -33,10 +34,15 @@ const InstitutionSettings = (() => {
      * Initialize the page
      */
     async function init() {
-        console.log('Initializing Institution Settings page');
-        
-        // Cache DOM elements
+        // Cache DOM elements first so we can detect repeated initialization
+        // against the same page instance.
         cacheElements();
+
+        if (!elements.form || elements.form.dataset.institutionSettingsBound === '1') {
+            return;
+        }
+
+        console.log('Initializing Institution Settings page');
         
         // Setup event listeners
         setupEventListeners();
@@ -91,6 +97,8 @@ const InstitutionSettings = (() => {
      * Setup event listeners
      */
     function setupEventListeners() {
+        if (!elements.form) return;
+
         // Tab navigation
         elements.tabButtons.forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -126,26 +134,35 @@ const InstitutionSettings = (() => {
         // Prevent form submission on Enter
         elements.form.addEventListener('submit', (e) => e.preventDefault());
 
-        // File input button clicks
+        // File input button clicks. Only one listener per page instance is
+        // attached, so a real click cannot trigger two file chooser calls.
         document.querySelectorAll('.file-input-btn').forEach(btn => {
-            btn.addEventListener('click', function() {
-                const fileInput = this.parentElement.querySelector('input[type="file"]');
-                fileInput.click();
+            btn.addEventListener('click', function(event) {
+                event.preventDefault();
+                const wrapper = this.closest('.file-input-wrapper') || this.parentElement;
+                const fileInput = wrapper ? wrapper.querySelector('input[type="file"]') : null;
+                if (fileInput) fileInput.click();
             });
         });
+
+        elements.form.dataset.institutionSettingsBound = '1';
     }
 
     /**
      * Switch to a tab
      */
     function switchTab(tabName) {
+        const tabButton = document.querySelector(`[data-tab="${tabName}"]`);
+        const tabContent = document.getElementById(`tab-${tabName}`);
+        if (!tabButton || !tabContent) return;
+
         // Deactivate all tabs
         elements.tabButtons.forEach(btn => btn.classList.remove('active'));
         elements.tabContents.forEach(content => content.classList.remove('active'));
 
         // Activate selected tab
-        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
-        document.getElementById(`tab-${tabName}`).classList.add('active');
+        tabButton.classList.add('active');
+        tabContent.classList.add('active');
     }
 
     /**
@@ -398,11 +415,12 @@ const InstitutionSettings = (() => {
             errors.academic_year_end_month = 'End month is required';
         }
 
-        // Validate start month < end month
-        const startMonth = parseInt(form.elements.academic_year_start_month.value);
-        const endMonth = parseInt(form.elements.academic_year_end_month.value);
-        if (startMonth && endMonth && startMonth >= endMonth) {
-            errors.academic_year_start_month = 'Start month must be before end month';
+        // A start month after the end month is valid: the academic year spans
+        // the calendar year boundary (for example, September -> June).
+        const startMonth = parseInt(form.elements.academic_year_start_month.value, 10);
+        const endMonth = parseInt(form.elements.academic_year_end_month.value, 10);
+        if (startMonth && endMonth && startMonth === endMonth) {
+            errors.academic_year_start_month = 'Start and end month must be different';
         }
 
         // Color format validation (hex code)
@@ -474,6 +492,31 @@ const InstitutionSettings = (() => {
                 }
             }
         });
+
+        revealFirstFieldError(errors);
+    }
+
+    /**
+     * Bring the first invalid field into view, including its tab.
+     */
+    function revealFirstFieldError(errors) {
+        const firstFieldName = Object.keys(errors)[0];
+        if (!firstFieldName) return;
+
+        const field = elements.form.elements[firstFieldName];
+        if (!field) return;
+
+        const tabContent = field.closest('.tab-content');
+        if (tabContent && tabContent.id && tabContent.id.startsWith('tab-')) {
+            switchTab(tabContent.id.slice(4));
+        }
+
+        if (typeof field.focus === 'function') {
+            field.focus({ preventScroll: true });
+        }
+        if (typeof field.scrollIntoView === 'function') {
+            field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 
     /**
@@ -572,10 +615,13 @@ const InstitutionSettings = (() => {
         } catch (error) {
             console.error('Error saving settings:', error);
             
-            // Check if it's a validation error from backend
-            if (error.response && error.response.status === 400) {
-                const errors = error.response.data?.errors || {};
-                displayFieldErrors(errors);
+            // Check if it's a validation error from the backend. API errors
+            // expose `status` and `body` (not `response.data`).
+            const status = error.status ?? error.response?.status;
+            const backendErrors = error.body?.errors || error.response?.data?.errors || {};
+
+            if ((status === 400 || status === 422) && Object.keys(backendErrors).length > 0) {
+                displayFieldErrors(backendErrors);
                 showError('Please fix the validation errors and try again');
             } else {
                 showError('Failed to save settings: ' + error.message);
@@ -642,16 +688,3 @@ document.addEventListener('page:loaded', (e) => {
         InstitutionSettings.init();
     }
 });
-
-// Also initialize if this script is loaded directly (not via page router)
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-        if (document.getElementById('institutionSettingsForm')) {
-            InstitutionSettings.init();
-        }
-    });
-} else {
-    if (document.getElementById('institutionSettingsForm')) {
-        InstitutionSettings.init();
-    }
-}

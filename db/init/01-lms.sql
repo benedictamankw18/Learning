@@ -1553,7 +1553,7 @@ CREATE TABLE IF NOT EXISTS `institution_settings` (
   `timezone` varchar(50) DEFAULT 'Africa/Accra',
   `academic_year_start_month` int(11) DEFAULT 9,
   `academic_year_end_month` int(11) DEFAULT 6,
-  `grading_system` varchar(20) DEFAULT 'percentage',
+  `grading_system` varchar(150) DEFAULT 'percentage',
   `locale` varchar(10) DEFAULT 'en_US',
   `currency` varchar(10) DEFAULT 'GHS',
   `date_format` varchar(20) DEFAULT 'Y-m-d',

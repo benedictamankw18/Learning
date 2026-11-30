@@ -6,6 +6,9 @@
 // fixerMarker: 2026-11-29 material-upload-preview-fix
 // fixerMarker: 2026-11-29 material-preview-libreoffice
 // fixerMarker: 2026-11-30 pdf-signed-preview
+// fixerMarker: 2026-11-30 institution-settings-double-init
+// fixerMarker: 2026-11-30 grading-system-limit-150
+// fixerMarker: 2026-11-30 assessment-autofill-max-score
 /**
  * Standalone test runner for the LMS API.
  *
@@ -39,6 +42,8 @@ require_once __DIR__ . '/QuestionBankSchemaTest.php';
 require_once __DIR__ . '/QuestionBankTest.php';
 require_once __DIR__ . '/QuestionBankMetadataTest.php';
 require_once __DIR__ . '/StudentIdTest.php';
+require_once __DIR__ . '/InstitutionSettingsTest.php';
+require_once __DIR__ . '/AssessmentAutoFillTest.php';
 require_once __DIR__ . '/StaticChecksTest.php';
 
 exit(runTests());
