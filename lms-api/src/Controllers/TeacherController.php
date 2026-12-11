@@ -157,17 +157,20 @@ class TeacherController
             return;
         }
 
-        // Assign teacher role
-        $teacherRole = $this->userRepo->getRoleByName('teacher');
-        if ($teacherRole) {
-            $this->userRepo->assignRole($userId, (int) $teacherRole['role_id']);
-        }
-
-        // Create teacher profile
+        // fixerMarker: 2026-12-11 teacher-import-create-order
+        // Create the teacher profile before assigning the role. assignRole()
+        // ensures a profile exists for teacher-like roles, so creating it first
+        // prevents a duplicate minimal profile and a false "create failed" response.
         $teacherId = $this->teacherRepo->create($userId, $data);
         if (!$teacherId) {
             Response::serverError('Failed to create teacher profile');
             return;
+        }
+
+        // Assign teacher role (profile creation is now a no-op)
+        $teacherRole = $this->userRepo->getRoleByName('teacher');
+        if ($teacherRole) {
+            $this->userRepo->assignRole($userId, (int) $teacherRole['role_id']);
         }
 
         Response::success($this->teacherRepo->findById($teacherId), 201);
