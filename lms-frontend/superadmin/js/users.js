@@ -1,3 +1,4 @@
+// fixerMarker: 2026-12-11 superadmin-user-edit-institution
 (function () {
     'use strict';
 
@@ -497,11 +498,16 @@
         document.getElementById('userUuid').value = '';
         if (errEl) errEl.style.display = 'none';
 
+        const institutionField = document.getElementById('fieldInstitutionId');
+        if (institutionField) {
+            institutionField.disabled = false;
+            institutionField.title = '';
+        }
+
         if (!userUuidValue) {
             if (title) title.textContent = 'Add New User';
-            if (S.filterInstitution) {
-                const institutionField = document.getElementById('fieldInstitutionId');
-                if (institutionField) institutionField.value = String(S.filterInstitution);
+            if (S.filterInstitution && institutionField) {
+                institutionField.value = String(S.filterInstitution);
             }
             overlay.classList.add('open');
             return;
@@ -509,6 +515,10 @@
 
         // Edit — fetch user data
         if (title) title.textContent = 'Edit User';
+        if (institutionField) {
+            institutionField.disabled = true;
+            institutionField.title = 'Institution cannot be changed after user creation.';
+        }
         overlay.classList.add('open');
         const saveBtn = document.getElementById('userModalSave');
         if (saveBtn) saveBtn.disabled = true;
@@ -554,9 +564,13 @@
             last_name: (document.getElementById('fieldLastName').value || '').trim(),
             email: (document.getElementById('fieldEmail').value || '').trim(),
             username: (document.getElementById('fieldUsername').value || '').trim(),
-            institution_id: document.getElementById('fieldInstitutionId').value,
             is_active: parseInt(document.getElementById('fieldStatus').value),
         };
+
+        // Institution is immutable after creation; backend rejects institution_id on update.
+        if (!userId) {
+            payload.institution_id = document.getElementById('fieldInstitutionId').value;
+        }
 
         const roleField = document.getElementById('fieldRoleId');
         if (roleField && roleField.value) payload.role_id = roleField.value;

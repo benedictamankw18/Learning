@@ -1068,13 +1068,29 @@
         closeOverlay('importResultsOverlay');
     }
 
+    // fixerMarker: 2026-12-11 student-import-class-code
     function downloadCsvTemplate() {
-        const headers = 'first_name,last_name,email,username,password,student_id_number,class_id,gender,date_of_birth,phone_number,parent_name,parent_phone,parent_email,enrollment_date';
+        const headers = 'first_name,last_name,email,username,password,student_id_number,class_code,gender,date_of_birth,phone_number,parent_name,parent_phone,parent_email,enrollment_date';
         // Leave student_id_number blank to auto-generate the school's index
         // number (for example PSHST-2026-0001). Fill it in only when the
         // school already has an official ID to keep.
-        const sample  = 'Kwame,Mensah,kwame.mensah@school.edu.gh,kwame.mensah,Password123,,,male,2008-05-15,0244123456,Mrs. Mensah,0244987654,mensah@gmail.com,2024-09-01';
-        downloadCsv(`${headers}\n${sample}`, 'students_import_template.csv');
+        const sampleClassCode = (S.classes[0] && (S.classes[0].class_code || '')) || '';
+        const sample  = `Kwame,Mensah,kwame.mensah@school.edu.gh,kwame.mensah,Password123,,${sampleClassCode},male,2008-05-15,0244123456,Mrs. Mensah,0244987654,mensah@gmail.com,2024-09-01`;
+
+        const lines = [headers, sample, ''];
+        lines.push('# Available class codes (reference only - remove these lines before import or keep them; commented lines are ignored)');
+        lines.push('# class_code,class_name');
+        if (S.classes.length) {
+            S.classes.forEach(c => {
+                const code = String(c.class_code || '').trim();
+                const name = String(c.class_name || '').trim();
+                if (code) lines.push(`# ${csvEscape(code)},${csvEscape(name)}`);
+            });
+        } else {
+            lines.push('# No classes found. Create classes first, then download this template again.');
+        }
+
+        downloadCsv(lines.join('\n'), 'students_import_template.csv');
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -1207,14 +1223,17 @@
         const rows = [];
 
         // Fields that must be null (not empty string) when blank to avoid FK/type errors
-        const nullableFields = new Set(['class_id', 'gender', 'date_of_birth', 'phone_number',
+        const nullableFields = new Set(['class_id', 'class_code', 'gender', 'date_of_birth', 'phone_number',
             'parent_name', 'parent_phone', 'parent_email', 'emergency_contact', 'enrollment_date']);
 
         // Date fields that need to be normalised to YYYY-MM-DD for MySQL
         const dateFields = new Set(['date_of_birth', 'enrollment_date']);
 
         for (let i = 1; i < lines.length; i++) {
-            const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g,''));
+            const line = String(lines[i] || '').trim();
+            if (!line || line.startsWith('#')) continue;
+
+            const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g,''));
             if (cols.length < 2) continue;
             const row = {};
             rawHeaders.forEach((h, idx) => {

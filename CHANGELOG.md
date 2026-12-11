@@ -9,10 +9,26 @@
 <!-- fixerMarker: 2026-11-30 institution-settings-double-init -->
 <!-- fixerMarker: 2026-11-30 grading-system-limit-150 -->
 <!-- fixerMarker: 2026-11-30 assessment-autofill-max-score -->
+<!-- fixerMarker: 2026-12-11 superadmin-user-edit-institution -->
+<!-- fixerMarker: 2026-12-11 teacher-import-employee-id -->
+<!-- fixerMarker: 2026-12-11 student-import-class-code -->
+<!-- fixerMarker: 2026-12-11 teacher-import-create-order -->
 
 # Changelog
 
 All notable changes to the Learning LMS are documented here.
+
+## [Unreleased] - 2026-12-11
+
+### Fixed
+
+- Superadmin Edit User no longer sends `institution_id` on update and disables the institution field during edit, fixing `The following fields cannot be updated: institution_id`.
+- Teacher import/create now auto-generates a missing `employee_id` server-side (same behavior as Add Teacher). Provided employee IDs still use the same duplicate validation.
+- Teacher create now creates the full teacher profile before assigning the teacher role, preventing `assignRole()` auto-profile creation from causing a false `Failed to create teacher profile` error while the teacher was actually created.
+
+### Changed
+
+- Student CSV import template now uses `class_code` instead of `class_id` and includes a reference list of available class codes/class names from the database. The import parser skips commented reference lines, and student create resolves `class_code` to `class_id` (`class_id` is still accepted for backward compatibility).
 
 ## [Unreleased] - 2026-11-29
 
