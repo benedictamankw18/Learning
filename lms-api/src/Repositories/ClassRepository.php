@@ -345,6 +345,29 @@ class ClassRepository
         return $result ?: null;
     }
 
+    // fixerMarker: 2026-12-11 student-import-class-code
+    /**
+     * Find a class by class code within an institution.
+     */
+    public function findByCode(int $institutionId, string $classCode): ?array
+    {
+        $stmt = $this->db->prepare("
+            SELECT class_id, institution_id, class_code, class_name
+            FROM classes
+            WHERE institution_id = :institution_id
+              AND class_code = :class_code
+            LIMIT 1
+        ");
+
+        $stmt->execute([
+            'institution_id' => $institutionId,
+            'class_code' => $classCode,
+        ]);
+
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $result ?: null;
+    }
+
     /**
      * Find a class by UUID with full details
      * 

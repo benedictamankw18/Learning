@@ -100,6 +100,22 @@ class TeacherController
         }
 
         $data = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($data)) {
+            Response::badRequest('Invalid JSON payload');
+            return;
+        }
+
+        $institutionId = (int) $user['institution_id'];
+        $data['institution_id'] = $institutionId;
+
+        // Auto-generate employee_id when missing (same behavior as Add Teacher UI),
+        // so CSV imports don't fail when employee_id is omitted.
+        $employeeId = trim((string) ($data['employee_id'] ?? ''));
+        if ($employeeId === '') {
+            $data['employee_id'] = $this->generateNextEmployeeId($institutionId, (int) ($user['user_id'] ?? 0));
+        } else {
+            $data['employee_id'] = $employeeId;
+        }
 
         $validator = new Validator($data);
         $validator
@@ -111,9 +127,6 @@ class TeacherController
             Response::validationError($validator->getErrors());
             return;
         }
-
-        $institutionId = (int) $user['institution_id'];
-        $data['institution_id'] = $institutionId;
 
         // Duplicate checks
         $duplicates = [];
@@ -222,18 +235,12 @@ class TeacherController
      * Generate the next available employee ID for this institution and year.
      * GET /api/teachers/generate-id
      */
-    public function generateId(array $user): void
+    // fixerMarker: 2026-12-11 teacher-import-employee-id
+    private function generateNextEmployeeId(int $institutionId, int $actorUserId): string
     {
-        $roleMiddleware = new RoleMiddleware($user);
-        if (!$roleMiddleware->hasRole(['admin', 'super_admin'])) {
-            Response::forbidden('Only admins can generate teacher IDs');
-            return;
-        }
-
-        $institutionId = (int) $user['institution_id'];
         $year = (int) date('Y');
 
-        $fullUser = $this->userRepo->findById($user['user_id']);
+        $fullUser = $this->userRepo->findById($actorUserId);
         $institutionName = $fullUser['institution_name'] ?? '';
 
         $prefix = 'SHS-T';
@@ -247,8 +254,20 @@ class TeacherController
             }
         }
 
-        $seq    = $this->teacherRepo->getNextIdSequence($institutionId, $prefix, $year);
-        $nextId = sprintf('%s-%d-%04d', $prefix, $year, $seq);
+        $seq = $this->teacherRepo->getNextIdSequence($institutionId, $prefix, $year);
+        return sprintf('%s-%d-%04d', $prefix, $year, $seq);
+    }
+
+    public function generateId(array $user): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        if (!$roleMiddleware->hasRole(['admin', 'super_admin'])) {
+            Response::forbidden('Only admins can generate teacher IDs');
+            return;
+        }
+
+        $institutionId = (int) $user['institution_id'];
+        $nextId = $this->generateNextEmployeeId($institutionId, (int) ($user['user_id'] ?? 0));
 
         Response::success(['next_id' => $nextId]);
     }

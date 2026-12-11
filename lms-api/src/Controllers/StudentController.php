@@ -254,6 +254,25 @@ class StudentController
             return;
         }
 
+        // fixerMarker: 2026-12-11 student-import-class-code
+        // Accept class_code (preferred in CSV import) and resolve to class_id.
+        $classCode = trim((string) ($data['class_code'] ?? ''));
+        if (empty($data['class_id']) && $classCode !== '') {
+            $lookupInstitutionId = $institutionId ?? (int) ($user['institution_id'] ?? 0);
+            if ($lookupInstitutionId <= 0) {
+                Response::validationError(['class_code' => 'An institution is required to resolve class code']);
+                return;
+            }
+
+            $classByCode = $this->classRepo->findByCode($lookupInstitutionId, $classCode);
+            if (!$classByCode) {
+                Response::validationError(['class_code' => 'Selected class code does not exist']);
+                return;
+            }
+
+            $data['class_id'] = (int) $classByCode['class_id'];
+        }
+
         // Validate class_id if provided
         if (!empty($data['class_id'])) {
             $class = $this->classRepo->findById((int) $data['class_id']);
