@@ -654,8 +654,8 @@
 
       function onSave() {
         const day = titleCaseDay(dayEl && dayEl.value);
-        const start = String(startEl && startEl.value || '').trim();
-        const end = String(endEl && endEl.value || '').trim();
+        const start = normalizeTime(startEl && startEl.value || '');
+        const end = normalizeTime(endEl && endEl.value || '');
         const periodLabel = String(periodEl && periodEl.value || '').trim();
         const room = String(roomEl && roomEl.value || '').trim();
         const status = String(statusEl && statusEl.value || '').trim().toLowerCase();
@@ -668,7 +668,7 @@
           showError('Start and end times are required.');
           return;
         }
-        if (start >= end) {
+        if (!isEndAfterStart(start, end)) {
           showError('End time must be after start time.');
           return;
         }
@@ -836,13 +836,51 @@
     return conflicts;
   }
 
+  // fixerMarker: 2026-12-12 timetable-time-normalization
+  function normalizeTime(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    const m = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return raw;
+    const hh = String(parseInt(m[1], 10)).padStart(2, '0');
+    const mm = String(parseInt(m[2], 10)).padStart(2, '0');
+    if (m[3] != null) {
+      const ss = String(parseInt(m[3], 10)).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    }
+    return `${hh}:${mm}`;
+  }
+
+  function timeToMinutes(value) {
+    const t = normalizeTime(value);
+    const m = t.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return NaN;
+    return (parseInt(m[1], 10) * 60) + parseInt(m[2], 10);
+  }
+
+  function isEndAfterStart(start, end) {
+    const s = timeToMinutes(start);
+    const e = timeToMinutes(end);
+    if (!Number.isFinite(s) || !Number.isFinite(e)) {
+      return normalizeTime(start) < normalizeTime(end);
+    }
+    return s < e;
+  }
+
   function overlap(aStart, aEnd, bStart, bEnd) {
-    const aS = String(aStart || '');
-    const aE = String(aEnd || '');
-    const bS = String(bStart || '');
-    const bE = String(bEnd || '');
-    if (!aS || !aE || !bS || !bE) return false;
-    return aS < bE && bS < aE;
+    const aS = timeToMinutes(aStart);
+    const aE = timeToMinutes(aEnd);
+    const bS = timeToMinutes(bStart);
+    const bE = timeToMinutes(bEnd);
+    if ([aS, aE, bS, bE].every(Number.isFinite)) {
+      return aS < bE && bS < aE;
+    }
+    const aSn = normalizeTime(aStart);
+    const aEn = normalizeTime(aEnd);
+    const bSn = normalizeTime(bStart);
+    const bEn = normalizeTime(bEnd);
+    if (!aSn || !aEn || !bSn || !bEn) return false;
+    return aSn < bEn && bSn < aEn;
   }
 
   function sortByDayThenTime(a, b) {
@@ -850,7 +888,7 @@
     const da = dayOrder.indexOf(String(a.day_of_week || ''));
     const db = dayOrder.indexOf(String(b.day_of_week || ''));
     if (da !== db) return da - db;
-    return String(a.start_time || '').localeCompare(String(b.start_time || ''));
+    return normalizeTime(a.start_time || '').localeCompare(normalizeTime(b.start_time || ''));
   }
 
   function formatTimeRange(start, end) {
@@ -944,14 +982,14 @@
 
   async function addPeriodAsync() {
     const label = value('ttPeriodLabel').trim();
-    const start = value('ttPeriodStart');
-    const end = value('ttPeriodEnd');
+    const start = normalizeTime(value('ttPeriodStart'));
+    const end = normalizeTime(value('ttPeriodEnd'));
 
     if (!label || !start || !end) {
       toast('Provide period label, start, and end time.', 'warning');
       return;
     }
-    if (start >= end) {
+    if (!isEndAfterStart(start, end)) {
       toast('Period end time must be after start time.', 'warning');
       return;
     }
@@ -1065,8 +1103,8 @@
   async function createSchedule() {
     const courseId = value('ttCourseSelect');
     const day = value('ttDaySelect');
-    const start = value('ttStartTime');
-    const end = value('ttEndTime');
+    const start = normalizeTime(value('ttStartTime'));
+    const end = normalizeTime(value('ttEndTime'));
     const room = value('ttRoom').trim();
     const periodTag = value('ttPeriodTag').trim();
 
@@ -1074,7 +1112,7 @@
       toast('Please select class-subject, day, and time.', 'warning');
       return;
     }
-    if (start >= end) {
+    if (!isEndAfterStart(start, end)) {
       toast('End time must be after start time.', 'warning');
       return;
     }
@@ -1084,8 +1122,8 @@
     const alreadyExists = S.schedules.some(function (r) {
       return String(r.course_id) === String(courseId)
         && titleCaseDay(r.day_of_week) === dayNorm
-        && String(r.start_time || '') === start
-        && String(r.end_time || '') === end;
+        && normalizeTime(r.start_time || '') === start
+        && normalizeTime(r.end_time || '') === end;
     });
     if (alreadyExists) {
       toast('This exact schedule slot already exists for the selected class-subject.', 'warning');
@@ -1348,8 +1386,8 @@
       }
 
       const day = titleCaseDay(row.day_of_week || row.day || '');
-      const start = String(row.start_time || row.start || '').trim();
-      const end = String(row.end_time || row.end || '').trim();
+      const start = normalizeTime(row.start_time || row.start || '');
+      const end = normalizeTime(row.end_time || row.end || '');
       const room = String(row.room || row.room_name || '').trim();
       const periodLabel = String(row.period_label || row.period || '').trim();
 
@@ -1361,7 +1399,7 @@
         results.push({ name: rowName, status: 'failed', reason: 'Missing start_time or end_time.' });
         continue;
       }
-      if (start >= end) {
+      if (!isEndAfterStart(start, end)) {
         results.push({ name: rowName, status: 'failed', reason: 'end_time must be after start_time.' });
         continue;
       }
