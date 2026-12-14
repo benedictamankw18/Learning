@@ -697,9 +697,9 @@
             fields: [
                 { label: 'Role', get: (u) => { const roles = normalizeRoles(u.roles); return roles[0] ? titleCase(roles[0]) : 'Unassigned'; } },
                 { label: 'Status', get: (u) => Number(u.is_active) === 1 ? 'Active' : 'Inactive' },
-                { label: 'Institution', key: 'institution_name' },
+                { label: 'Institution', key: 'institution_name', full: true },
                 { label: 'Username', key: 'username' },
-                { label: 'Email', key: 'email' },
+                { label: 'Email', key: 'email', full: true },
             ],
             footer: 'Generated from LMS user records'
         });

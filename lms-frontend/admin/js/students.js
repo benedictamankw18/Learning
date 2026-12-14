@@ -842,7 +842,7 @@
                     { label: 'Class', key: 'class_name' },
                     { label: 'Program', key: 'program_name' },
                     { label: 'Username', key: 'username' },
-                    { label: 'Email', key: 'email' },
+                    { label: 'Email', key: 'email', full: true },
                 ],
                 footer: 'Generated from LMS student records'
             });
