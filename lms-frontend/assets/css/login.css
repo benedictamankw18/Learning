@@ -127,7 +127,7 @@ body {
     justify-content: center;
     width: 80px;
     height: 80px;
-    background: linear-gradient(135deg, #00096a, #00598c);
+    /* background: linear-gradient(135deg, #00096a, #00598c); */
     border-radius: 20px;
     margin-bottom: 1.5rem;
     box-shadow: 0 10px 25px rgba(0, 106, 63, 0.3);
