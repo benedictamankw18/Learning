@@ -846,9 +846,31 @@
     const locked = Boolean(S.take.preventBacktracking);
     const pageStart = getPageStart(S.take.currentIndex);
     const pageEnd = getPageEnd(pageStart);
+    const total = S.take.questions.length;
+    const cur = Math.max(0, Math.min(S.take.currentIndex || 0, total - 1));
+    const windowSize = 2; // show current +/- 2
+    const show = new Set([0, total - 1]);
 
-    E.questionNav.innerHTML = S.take.questions.map((q, idx) => {
-      const qid = String(q.question_id || idx);
+    // Always show a small window around the current question/page.
+    for (let i = cur - windowSize; i <= cur + windowSize; i++) {
+      if (i >= 0 && i < total) show.add(i);
+    }
+    // Also show the current page range edges when questions_per_page > 1.
+    if (pageStart >= 0 && pageStart < total) show.add(pageStart);
+    if (pageEnd >= 0 && pageEnd < total) show.add(pageEnd);
+
+    const indices = Array.from(show).sort((a, b) => a - b);
+    let html = '';
+    let prev = -1;
+
+    for (const idx of indices) {
+      if (prev !== -1 && idx - prev > 1) {
+        html += '<span class="sq-qbtn sq-qellipsis" aria-hidden="true">…</span>';
+      }
+      prev = idx;
+
+      const q = S.take.questions[idx];
+      const qid = String(q?.question_id || idx);
       const answered = String(S.take.answers[qid] || '').trim() !== '';
       const onCurrentPage = idx >= pageStart && idx <= pageEnd;
       const classes = [
@@ -858,8 +880,10 @@
         locked ? 'locked' : ''
       ].filter(Boolean).join(' ');
       const disabled = locked ? ' disabled title="Question navigation is disabled for this quiz"' : '';
-      return '<button class="' + classes + '" data-q-index="' + idx + '"' + disabled + '>' + (idx + 1) + '</button>';
-    }).join('');
+      html += '<button class="' + classes + '" data-q-index="' + idx + '"' + disabled + '>' + (idx + 1) + '</button>';
+    }
+
+    E.questionNav.innerHTML = html;
   }
 
   // Re-read the policy before every move: a quiz switched to "Prevent Going
