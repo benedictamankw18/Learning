@@ -93,6 +93,14 @@
     .help-text{color:var(--muted);font-size:13px;margin-top:6px}
     .error-message{color:var(--danger);font-size:13px;margin-top:6px;display:none}
     .form-group.has-error .error-message{display:block}
+    /* fixerMarker: 2026-12-15 school-email-domain-default-password */
+    .input-with-prefix{display:flex;align-items:stretch}
+    .input-with-prefix .input-prefix{display:flex;align-items:center;padding:0 10px;border:1px solid #e6eef2;border-right:0;border-radius:8px 0 0 8px;background:#f1f5f9;color:#475569;font-weight:600}
+    .input-with-prefix input[type=text]{border-radius:0 8px 8px 0}
+    .password-input-wrap{position:relative;display:flex}
+    .password-input-wrap input[type=password],.password-input-wrap input[type=text]{width:100%;padding:10px 44px 10px 10px;border-radius:8px;border:1px solid #e6eef2;background:#fbfdff}
+    .password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#64748b;cursor:pointer;padding:7px;border-radius:6px}
+    .password-toggle:hover{background:#f1f5f9}
     .file-upload-group{display:flex;flex-direction:column;gap:8px}
     .file-input-btn{padding:10px;border-radius:8px;border:1px dashed #d1e8ea;background:#01a901;cursor:pointer;font-family:inherit;font-size: 0.8rem;color:#fff;}
     .file-preview{max-width:220px;max-height:120px;border-radius:8px;border:1px solid #e6eef2;padding:6px;display:none}
@@ -413,6 +421,56 @@
                         <input type="text" id="gradingSystem" name="grading_system" required readonly />
                         <div class="help-text">Primary grading scale for your institution</div>
                         <div class="error-message"></div>
+                    </div>
+                </div>
+
+                <!-- fixerMarker: 2026-12-15 school-email-domain-default-password -->
+                <div class="form-section">
+                    <div class="section-title">User Account Defaults</div>
+                    <p class="help-text" style="margin:0 0 12px 0;">
+                        Used when importing users, teachers or students who have no username, email or password.
+                    </p>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="schoolEmailDomain">School Email Domain *</label>
+                            <div class="input-with-prefix">
+                                <span class="input-prefix">@</span>
+                                <input
+                                    type="text"
+                                    id="schoolEmailDomain"
+                                    name="school_email_domain"
+                                    maxlength="189"
+                                    placeholder="gmail.com"
+                                    required
+                                />
+                            </div>
+                            <div class="help-text">Generated emails use firstnamelastname@domain, for example janedoe@gmail.com</div>
+                            <div class="error-message"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="defaultUserPassword">Default User Password *</label>
+                            <div class="password-input-wrap">
+                                <input
+                                    type="password"
+                                    id="defaultUserPassword"
+                                    name="default_user_password"
+                                    minlength="8"
+                                    maxlength="255"
+                                    placeholder="At least 8 characters"
+                                    required
+                                />
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    id="toggleDefaultUserPassword"
+                                    aria-label="Show default password"
+                                >
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                            <div class="help-text">Assigned to imported users who have no password. Minimum 8 characters.</div>
+                            <div class="error-message"></div>
+                        </div>
                     </div>
                 </div>
             </div>

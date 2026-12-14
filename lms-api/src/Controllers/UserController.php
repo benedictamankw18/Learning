@@ -5,7 +5,9 @@ namespace App\Controllers;
 use App\Utils\Response;
 use App\Utils\Validator;
 use App\Utils\UuidHelper;
+use App\Utils\CredentialGenerator;
 use App\Repositories\UserRepository;
+use App\Repositories\InstitutionRepository;
 use App\Repositories\NotificationRepository;
 use App\Repositories\RefreshTokenRepository;
 use App\Middleware\RoleMiddleware;
@@ -749,6 +751,26 @@ class UserController
 
         $created = 0;
         $errors = [];
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        // Missing usernames, emails and passwords are generated from the
+        // person's name and the institution's User Account Defaults.
+        $generatedCredentials = [];
+        $credentialSettings = [];
+        $credentialDefaults = function (?int $forInstitutionId) use (&$credentialSettings): array {
+            $key = (int) $forInstitutionId;
+            if (!array_key_exists($key, $credentialSettings)) {
+                $settings = null;
+                if ($key > 0) {
+                    $institutionRepo = new InstitutionRepository();
+                    $settings = $institutionRepo->getSettings($key);
+                }
+                $credentialSettings[$key] = [
+                    'domain' => CredentialGenerator::normalizeDomain($settings['school_email_domain'] ?? null),
+                    'password' => CredentialGenerator::defaultPassword($settings['default_user_password'] ?? null),
+                ];
+            }
+            return $credentialSettings[$key];
+        };
 
         // Pre-fetch admin role id when requester is super_admin to assign later
         $adminRole = null;
@@ -764,16 +786,19 @@ class UserController
                 continue;
             }
 
-            // basic validation: require username or email
-            $username = isset($row['username']) ? trim($row['username']) : null;
-            $email = isset($row['email']) ? trim($row['email']) : null;
+            // Names are required when both account identifiers are missing,
+            // because they are the source of the generated values.
+            $username = isset($row['username']) ? trim((string) $row['username']) : '';
+            $email = isset($row['email']) ? trim((string) $row['email']) : '';
+            $firstName = trim((string) ($row['first_name'] ?? ''));
+            $lastName = trim((string) ($row['last_name'] ?? ''));
 
-            if (empty($username) && empty($email)) {
-                $errors[] = ['row' => $rowIndex, 'error' => 'Missing username or email'];
+            if ($username === '' && $email === '' && $firstName === '' && $lastName === '') {
+                $errors[] = ['row' => $rowIndex, 'error' => 'Missing username, email, first name or last name'];
                 continue;
             }
 
-            if ($email && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $errors[] = ['row' => $rowIndex, 'error' => 'Invalid email'];
                 continue;
             }
@@ -815,36 +840,75 @@ class UserController
                 }
             }
 
-            // Prepare payload for creation
-            $payload = [];
-            $payload['first_name'] = $row['first_name'] ?? null;
-            $payload['last_name'] = $row['last_name'] ?? null;
-            $payload['username'] = $username ?? ($email ? preg_replace('/@.+$/', '', $email) : null);
-            $payload['email'] = $email ?? null;
-            // auto generate a password if not provided
-            $payload['password'] = $row['password'] ?? bin2hex(random_bytes(6));
+            // Resolve the row institution before generating credentials so the
+            // institution defaults are applied to the right tenant.
+            $rowInstitutionId = $isSuperAdmin ? null : $institutionId;
             if ($isSuperAdmin) {
                 // attempt to resolve institution id by name if provided
                 if (!empty($row['institution_id'])) {
-                    $payload['institution_id'] = (int) $row['institution_id'];
+                    $rowInstitutionId = (int) $row['institution_id'];
                 } elseif (!empty($row['institution_name'])) {
-                    $instRepo = new \App\Repositories\InstitutionRepository();
-                    $inst = $instRepo->findByName($row['institution_name']);
+                    $institutionRepo = new InstitutionRepository();
+                    $inst = $institutionRepo->findByName((string) $row['institution_name']);
                     if ($inst && isset($inst['institution_id'])) {
-                        $payload['institution_id'] = (int) $inst['institution_id'];
+                        $rowInstitutionId = (int) $inst['institution_id'];
                     }
                 }
             }
 
-            // Never trust a row-provided institution or super-admin flag for
-            // institution admins.
-            if (!$isSuperAdmin) {
-                $payload['institution_id'] = $institutionId;
-            }
-            $payload['is_super_admin'] = 0;
+            $defaults = $credentialDefaults($rowInstitutionId);
+            $generated = ['username' => false, 'email' => false, 'password' => false];
 
-            // default active flag
-            $payload['is_active'] = isset($row['is_active']) ? (int) $row['is_active'] : 1;
+            // When only an email is supplied, derive a human-readable username
+            // and name base from its local part instead of "user1".
+            if ($username === '' && $email !== '') {
+                $username = (string) preg_replace('/@.+$/', '', $email);
+                $generated['username'] = true;
+            }
+            if ($firstName === '' && $lastName === '' && $email !== '') {
+                $firstName = (string) preg_replace('/@.+$/', '', $email);
+            }
+
+            if ($username === '') {
+                $username = CredentialGenerator::generateUsername(
+                    $firstName,
+                    $lastName,
+                    function (string $candidate) use ($rowInstitutionId): bool {
+                        return $this->userRepo->isUsernameTaken($candidate, $rowInstitutionId);
+                    }
+                );
+                $generated['username'] = true;
+            }
+
+            if ($email === '') {
+                $email = CredentialGenerator::generateEmail(
+                    $firstName,
+                    $lastName,
+                    $defaults['domain'],
+                    function (string $candidate): bool {
+                        return $this->userRepo->isEmailTaken($candidate);
+                    }
+                );
+                $generated['email'] = true;
+            }
+
+            $password = trim((string) ($row['password'] ?? ''));
+            if ($password === '') {
+                $password = $defaults['password'];
+                $generated['password'] = true;
+            }
+
+            // Prepare payload for creation
+            $payload = [
+                'first_name' => $firstName !== '' ? $firstName : null,
+                'last_name' => $lastName !== '' ? $lastName : null,
+                'username' => $username,
+                'email' => $email,
+                'password' => $password,
+                'institution_id' => $rowInstitutionId,
+                'is_super_admin' => 0,
+                'is_active' => isset($row['is_active']) ? (int) $row['is_active'] : 1,
+            ];
 
             // Skip duplicates before hitting DB unique constraints.
             if (!empty($payload['username']) && $this->userRepo->isUsernameTaken((string) $payload['username'], $payload['institution_id'] ?? null)) {
@@ -883,6 +947,19 @@ class UserController
                 $this->userRepo->assignRole($userId, $rowRoleId);
             }
 
+            if ($generated['username'] || $generated['email'] || $generated['password']) {
+                $generatedCredentials[] = [
+                    'row' => $rowIndex,
+                    'name' => trim(($payload['first_name'] ?? '') . ' ' . ($payload['last_name'] ?? '')) ?: ($payload['username'] ?? ''),
+                    'username' => $payload['username'],
+                    'email' => $payload['email'],
+                    'password' => $generated['password'] ? $payload['password'] : '',
+                    'generated_username' => $generated['username'],
+                    'generated_email' => $generated['email'],
+                    'generated_password' => $generated['password'],
+                ];
+            }
+
             $createdUser = $this->userRepo->findById((int) $userId);
             if (is_array($createdUser)) {
                 $this->sendUserCreatedNotification($createdUser, $user);
@@ -895,7 +972,12 @@ class UserController
             return $e['row'] ?? null;
         }, $errors);
 
-        Response::success(['created' => $created, 'errors' => $errors, 'skipped_rows' => array_values(array_filter($skipped_rows))]);
+        Response::success([
+            'created' => $created,
+            'errors' => $errors,
+            'skipped_rows' => array_values(array_filter($skipped_rows)),
+            'generated_credentials' => $generatedCredentials,
+        ]);
     }
 
     public function removeRole(array $user, string $uuid, int $roleId): void

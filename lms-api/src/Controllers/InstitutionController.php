@@ -642,10 +642,32 @@ class InstitutionController
             ->max('currency', 10)
             ->max('date_format', 20)
             ->max('time_format', 20)
+            ->max('school_email_domain', 190)
+            ->min('default_user_password', 8)
+            ->max('default_user_password', 255)
             ->max('social_facebook', 200)
             ->max('social_twitter', 200)
             ->max('social_instagram', 200)
             ->max('social_linkedin', 200);
+
+        // fixerMarker: 2026-12-15 school-email-domain-default-password
+        // The domain is stored without a leading "@" so it can be concatenated
+        // directly to a generated local part. Accept the value with or without
+        // the prefix to keep the admin form forgiving.
+        if (array_key_exists('school_email_domain', $data)) {
+            $domain = strtolower(trim((string) $data['school_email_domain']));
+            $domain = ltrim($domain, '@');
+            if ($domain === '') {
+                $domain = 'gmail.com';
+            }
+            if (!preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/', $domain)) {
+                Response::validationError([
+                    'school_email_domain' => 'Enter a valid email domain, for example gmail.com',
+                ]);
+                return;
+            }
+            $data['school_email_domain'] = $domain;
+        }
 
         if ($validator->fails()) {
             Response::validationError($validator->getErrors());

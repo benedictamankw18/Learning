@@ -60,6 +60,98 @@
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
   }
 
+  /* fixerMarker: 2026-12-15 quiz-rich-description */
+  .tq-rte {
+    border: 1px solid #dbe4ef;
+    border-radius: 10px;
+    background: #fff;
+    overflow: hidden;
+  }
+
+  .tq-rte-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.35rem 0.4rem;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+  }
+
+  .tq-rte-toolbar button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #334155;
+    border-radius: 6px;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 0.8rem;
+    line-height: 1;
+  }
+
+  .tq-rte-toolbar button:hover {
+    background: #e2e8f0;
+  }
+
+  .tq-rte-toolbar button:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+  }
+
+  .tq-rte-toolbar .tq-rte-divider {
+    width: 1px;
+    height: 20px;
+    background: #e2e8f0;
+    margin: 0 0.2rem;
+  }
+
+  .tq-rte-content {
+    min-height: 140px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.87rem;
+    line-height: 1.55;
+    color: #0f172a;
+  }
+
+  .tq-rte-content:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.15);
+  }
+
+  .tq-rte-content:empty::before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    pointer-events: none;
+  }
+
+  .tq-rte-content img,
+  .tq-rte-content video {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+  }
+
+  .tq-rte-content iframe {
+    max-width: 100%;
+  }
+
+  .tq-rte-content table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .tq-rte-content table th,
+  .tq-rte-content table td {
+    border: 1px solid #cbd5e1;
+    padding: 0.35rem 0.5rem;
+  }
+
   .tq-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -615,11 +707,43 @@
           </div>
 
           <div class="tq-field" style="grid-column: 1 / -1">
-            <label for="quizDescription">Description</label>
-            <textarea
-              id="quizDescription"
-              placeholder="Describe quiz scope and instructions."
-            ></textarea>
+            <label for="quizDescriptionEditor">Description</label>
+            <!-- fixerMarker: 2026-12-15 quiz-rich-description -->
+            <div class="tq-rte">
+              <div class="tq-rte-toolbar" role="toolbar" aria-label="Quiz description formatting">
+                <button type="button" data-rte="bold" title="Bold" aria-label="Bold"><i class="fas fa-bold" aria-hidden="true"></i></button>
+                <button type="button" data-rte="italic" title="Italic" aria-label="Italic"><i class="fas fa-italic" aria-hidden="true"></i></button>
+                <button type="button" data-rte="underline" title="Underline" aria-label="Underline"><i class="fas fa-underline" aria-hidden="true"></i></button>
+                <button type="button" data-rte="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><i class="fas fa-strikethrough" aria-hidden="true"></i></button>
+                <span class="tq-rte-divider" aria-hidden="true"></span>
+                <button type="button" data-rte="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
+                <button type="button" data-rte="insertOrderedList" title="Numbered list" aria-label="Numbered list"><i class="fas fa-list-ol" aria-hidden="true"></i></button>
+                <button type="button" data-rte="block" data-block="blockquote" title="Quote" aria-label="Quote"><i class="fas fa-quote-right" aria-hidden="true"></i></button>
+                <span class="tq-rte-divider" aria-hidden="true"></span>
+                <button type="button" data-rte="block" data-block="h2" title="Heading" aria-label="Heading"><i class="fas fa-heading" aria-hidden="true"></i></button>
+                <button type="button" data-rte="block" data-block="p" title="Paragraph" aria-label="Paragraph"><i class="fas fa-paragraph" aria-hidden="true"></i></button>
+                <span class="tq-rte-divider" aria-hidden="true"></span>
+                <button type="button" data-rte="link" title="Insert link" aria-label="Insert link"><i class="fas fa-link" aria-hidden="true"></i></button>
+                <button type="button" data-rte="image" title="Insert image" aria-label="Insert image"><i class="fas fa-image" aria-hidden="true"></i></button>
+                <button type="button" data-rte="video" title="Insert video file" aria-label="Insert video file"><i class="fas fa-video" aria-hidden="true"></i></button>
+                <button type="button" data-rte="embed" title="Embed YouTube/Vimeo" aria-label="Embed YouTube or Vimeo"><i class="fab fa-youtube" aria-hidden="true"></i></button>
+                <span class="tq-rte-divider" aria-hidden="true"></span>
+                <button type="button" data-rte="removeFormat" title="Clear formatting" aria-label="Clear formatting"><i class="fas fa-eraser" aria-hidden="true"></i></button>
+                <button type="button" data-rte="undo" title="Undo" aria-label="Undo"><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
+                <button type="button" data-rte="redo" title="Redo" aria-label="Redo"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
+              </div>
+              <div
+                id="quizDescriptionEditor"
+                class="tq-rte-content"
+                contenteditable="true"
+                role="textbox"
+                aria-multiline="true"
+                data-placeholder="Describe quiz scope and instructions."
+              ></div>
+            </div>
+            <input id="quizDescriptionImageInput" type="file" accept="image/*" hidden />
+            <input id="quizDescriptionVideoInput" type="file" accept="video/*" hidden />
+            <textarea id="quizDescription" hidden></textarea>
           </div>
 
           <div class="tq-field">
@@ -713,6 +837,19 @@
               <option value="0">No</option>
               <option value="1">Yes</option>
             </select>
+          </div>
+
+          <div class="tq-field">
+            <label for="quizAllowPause">Can the quiz be paused</label>
+            <select id="quizAllowPause">
+              <option value="0">No</option>
+              <option value="1">Yes</option>
+            </select>
+          </div>
+
+          <div class="tq-field">
+            <label for="quizQuestionsPerPage">Questions per page</label>
+            <input id="quizQuestionsPerPage" type="number" min="1" max="100" step="1" value="1" />
           </div>
 
           <div class="tq-field">

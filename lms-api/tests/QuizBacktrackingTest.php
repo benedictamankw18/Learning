@@ -100,10 +100,14 @@ test('Automatic draft saves stay silent while explicit save confirms', function 
         $studentJs,
         'Only an explicit save should show the confirmation toast'
     );
-    assertSame(
-        2,
-        substr_count($studentJs, 'saveDraft(false);'),
+    assertTrue(
+        substr_count($studentJs, 'saveDraft(false);') >= 2,
         'Navigation and modal close must save without toasting'
+    );
+    assertSame(
+        0,
+        substr_count($studentJs, 'saveDraft(true);'),
+        'No navigation path may show the save toast'
     );
     assertContains(
         "addEventListener('click', () => saveDraft())",

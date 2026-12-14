@@ -472,6 +472,9 @@
       <button class="btn btn-outline btn-sm" id="exportPDFTeachersBtn" title="Export to PDF">
         <i class="fas fa-file-pdf"></i> Export PDF
       </button>
+      <button class="btn btn-outline btn-sm" id="credentialCardsTeachersBtn" title="Print credential cards">
+        <i class="fas fa-id-card"></i> Credential Cards
+      </button>
       <button class="btn btn-outline btn-sm" id="importTeachersBtn" title="Import CSV">
         <i class="fas fa-upload"></i> Import CSV
       </button>
@@ -712,6 +715,8 @@
       <p style="font-size:.85rem;color:var(--text-secondary,#64748b);margin:0 0 .75rem">
         Upload a CSV file to bulk import teachers.
         <a href="#" id="teacherDownloadTemplateLink" style="color:var(--primary,#6366f1)">Download template</a>
+        <!-- fixerMarker: 2026-12-15 csv-auto-credentials -->
+        <br><span style="font-size:.8rem">If username, email, or password is blank, the import will ask to generate them.</span>
       </p>
       <div class="teacher-import-drop-zone" id="teacherImportDropZone">
         <i class="fas fa-cloud-upload-alt"></i>

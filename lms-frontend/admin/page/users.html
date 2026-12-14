@@ -688,6 +688,13 @@
       >
         <i class="fas fa-file-pdf"></i> Export PDF
       </button>
+      <button
+        class="btn btn-outline btn-sm"
+        id="credentialCardsUsersBtn"
+        title="Print credential cards"
+      >
+        <i class="fas fa-id-card"></i> Credential Cards
+      </button>
       <button class="btn btn-primary btn-sm" id="addUserBtn" title="Add User">
         <i class="fas fa-plus"></i> Add User
       </button>
@@ -1090,6 +1097,8 @@
         >
         to get started.
         <strong>One role per row only.</strong>
+        <!-- fixerMarker: 2026-12-15 csv-auto-credentials -->
+        If username, email, or password is blank, the import will ask to generate them.
       </p>
       <div class="user-import-drop-zone" id="userImportDropZone">
         <i class="fas fa-cloud-upload-alt"></i>

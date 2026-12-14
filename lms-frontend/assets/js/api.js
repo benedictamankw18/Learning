@@ -533,6 +533,7 @@ const QuizAPI = {
     getSubmissionQuestions: (submissionId) => API.get(API_ENDPOINTS.QUIZ_SUBMISSION_QUESTIONS(submissionId)),
     getSubmissionPolicy: (submissionId) => API.get(API_ENDPOINTS.QUIZ_SUBMISSION_POLICY(submissionId)),
     recordProgress: (submissionId, data) => API.post(API_ENDPOINTS.QUIZ_SUBMISSION_PROGRESS(submissionId), data),
+    advancePage: (submissionId, pageEnd) => API.post(API_ENDPOINTS.QUIZ_SUBMISSION_PAGE(submissionId), { page_end: pageEnd }),
     getMyAttempts: (id) => API.get(API_ENDPOINTS.QUIZ_MY_ATTEMPTS(id)),
     create: (data) => API.post(API_ENDPOINTS.QUIZZES, data),
     update: (id, data) => API.put(API_ENDPOINTS.QUIZ_BY_ID(id), data),

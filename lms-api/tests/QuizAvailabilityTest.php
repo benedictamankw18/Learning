@@ -4,8 +4,17 @@ declare(strict_types=1);
 
 use App\Repositories\QuizRepository;
 
+// isQuizAvailableNow() is pure logic. Build the repository without its
+// database-backed constructor so these boundary tests run even when no
+// database is reachable.
+function quizAvailabilityRepo(): QuizRepository
+{
+    $reflection = new ReflectionClass(QuizRepository::class);
+    return $reflection->newInstanceWithoutConstructor();
+}
+
 test('Quiz availability window includes both boundaries', function () {
-    $repo = new QuizRepository();
+    $repo = quizAvailabilityRepo();
     $quiz = [
         'start_date' => '2026-11-23 00:00:00',
         'end_date' => '2026-11-29 23:59:00',
@@ -33,7 +42,7 @@ test('Quiz availability window includes both boundaries', function () {
 });
 
 test('Quiz availability handles missing and invalid bounds', function () {
-    $repo = new QuizRepository();
+    $repo = quizAvailabilityRepo();
 
     assertTrue(
         $repo->isQuizAvailableNow(

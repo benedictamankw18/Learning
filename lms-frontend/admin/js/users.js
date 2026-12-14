@@ -53,6 +53,7 @@
         on('refreshUsersBtn', 'click', loadRolesAndUsers);
         on('exportUsersCsvBtn', 'click', exportUsersCsv);
         on('exportUsersPdfBtn', 'click', exportUsersPdf);
+        on('credentialCardsUsersBtn', 'click', printUserCredentialCards);
         on('importUsersBtn', 'click', openImportModal);
         on('addUserBtn', 'click', function () { openUserFormModal(null); });
 
@@ -677,6 +678,33 @@
         hideModal('activityModal');
     }
 
+    // fixerMarker: 2026-12-15 credential-cards
+    function printUserCredentialCards() {
+        const rows = getExportUsers();
+        if (!rows.length) {
+            toast('No users to generate cards for.', 'warning');
+            return;
+        }
+        if (!window.CredentialCards || typeof window.CredentialCards.open !== 'function') {
+            toast('Credential card generator is not available.', 'error');
+            return;
+        }
+        window.CredentialCards.open({
+            title: 'User Credential Cards',
+            subtitle: 'User Credential Card',
+            rows,
+            name: (u) => [u.first_name, u.last_name].filter(Boolean).join(' '),
+            fields: [
+                { label: 'Role', get: (u) => { const roles = normalizeRoles(u.roles); return roles[0] ? titleCase(roles[0]) : 'Unassigned'; } },
+                { label: 'Status', get: (u) => Number(u.is_active) === 1 ? 'Active' : 'Inactive' },
+                { label: 'Institution', key: 'institution_name' },
+                { label: 'Username', key: 'username' },
+                { label: 'Email', key: 'email' },
+            ],
+            footer: 'Generated from LMS user records'
+        });
+    }
+
     function exportUsersCsv() {
         const rows = getExportUsers();
         if (!rows.length) {
@@ -842,12 +870,17 @@
             .filter(Boolean)
             .join(' | ') || 'admin | teacher | student | parent';
 
+        // fixerMarker: 2026-12-15 csv-auto-credentials
         const csv = [
             '# Roles available: ' + roleHints,
             '# is_active: 1 or 0 (also supports active/inactive/yes/no/true/false)',
+            '# username/email/password may be left blank. Missing values can be generated during import.',
+            '# Generated username: Firstname.Lastname + number (e.g. jane.doe1)',
+            '# Generated email: firstnamelastname@your school email domain (Institution Settings)',
+            '# Generated password: institution default password (Institution Settings)',
             '# Rows starting with # are ignored.',
             USER_IMPORT_COLUMNS.join(','),
-            'Jane,Doe,jane.doe@school.com,jane.doe,Pass1234!,teacher,1,+233555000111,Accra,1990-05-14'
+            'Jane,Doe,,,,teacher,1,+233555000111,Accra,1990-05-14'
         ].join('\n');
 
         downloadCsvText(csv, 'users_import_template.csv');
@@ -914,8 +947,11 @@
             return String(header || '').trim().toLowerCase().replace(/\s+/g, '_');
         });
 
-        if (!headers.includes('username') && !headers.includes('email')) {
-            errors.push('Header should include at least username or email.');
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        // Username/email/password can be generated when missing, but names (or at
+        // least an email local-part source) must be present.
+        if (!headers.includes('first_name') && !headers.includes('last_name') && !headers.includes('username') && !headers.includes('email')) {
+            errors.push('Header should include first_name/last_name or username/email.');
         }
 
         const rows = [];
@@ -990,6 +1026,22 @@
             return;
         }
 
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        const missingCredRows = S.importRows.filter(function (row) {
+            return !String(row.username || '').trim() || !String(row.email || '').trim() || !String(row.password || '').trim();
+        });
+        if (missingCredRows.length) {
+            const ok = window.confirm(
+                missingCredRows.length + ' row(s) are missing a username, email or password.\n\n'
+                + 'Generated credentials will use:\n'
+                + '• Username: Firstname.Lastname + number (e.g. jane.doe1)\n'
+                + '• Email: firstnamelastname@your school email domain\n'
+                + '• Password: your institution default password\n\n'
+                + 'Continue and generate the missing credentials?'
+            );
+            if (!ok) return;
+        }
+
         const spinner = document.getElementById('userImportSpinner');
         const confirmBtn = document.getElementById('confirmUserImportBtn');
         const textEl = document.getElementById('confirmUserImportText');
@@ -1005,7 +1057,7 @@
             const response = await UserAPI.import({ rows: payloadRows });
             const result = extractItem(response) || {};
             const importResults = buildImportResults(payloadRows, result.errors || []);
-            showImportResults(importResults);
+            showImportResults(importResults, result.generated_credentials || []);
             closeImportModal();
             await loadUsers();
             applyFilters();
@@ -1060,12 +1112,13 @@
         });
     }
 
-    function showImportResults(results) {
+    function showImportResults(results, generatedCredentials) {
         const summaryEl = document.getElementById('userImportResultsSummary');
         const bodyEl = document.getElementById('userImportResultsBody');
         const successCount = results.filter(function (item) { return item.status === 'success'; }).length;
         const skippedCount = results.filter(function (item) { return item.status === 'skipped'; }).length;
         const failedCount = results.filter(function (item) { return item.status === 'failed'; }).length;
+        const generated = Array.isArray(generatedCredentials) ? generatedCredentials : [];
 
         if (summaryEl) {
             summaryEl.innerHTML = [
@@ -1086,6 +1139,49 @@
                     '<td>' + esc(item.reason || '-') + '</td>' +
                 '</tr>';
             }).join('');
+        }
+
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        let credsWrap = document.getElementById('userGeneratedCredentials');
+        if (!credsWrap) {
+            credsWrap = document.createElement('div');
+            credsWrap.id = 'userGeneratedCredentials';
+            const body = document.getElementById('userImportResultsBody')?.closest('.user-modal-body');
+            if (body) body.appendChild(credsWrap);
+        }
+        if (credsWrap) {
+            if (generated.length) {
+                const rowsHtml = generated.map(function (g) {
+                    return '<tr style="border-bottom:1px solid #e2e8f0">'
+                        + '<td style="padding:.45rem .75rem">' + esc(g.row) + '</td>'
+                        + '<td style="padding:.45rem .75rem">' + esc(g.name) + '</td>'
+                        + '<td style="padding:.45rem .75rem;font-family:monospace">' + esc(g.username || '') + '</td>'
+                        + '<td style="padding:.45rem .75rem;font-family:monospace">' + esc(g.email || '') + '</td>'
+                        + '<td style="padding:.45rem .75rem;font-family:monospace">' + esc(g.password || '(unchanged)') + '</td>'
+                        + '</tr>';
+                }).join('');
+                credsWrap.innerHTML = '<div style="margin-top:1rem;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:.85rem">'
+                    + '<div style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap">'
+                    + '<div><strong style="color:#1e40af">Generated credentials</strong><div style="font-size:.78rem;color:#475569;margin-top:.2rem">Save or share these now. Generated passwords are not shown again after this window is closed.</div></div>'
+                    + '<button type="button" class="btn btn-outline btn-sm" id="downloadGeneratedUserCredsBtn"><i class="fas fa-download"></i> Download CSV</button>'
+                    + '</div>'
+                    + '<div style="max-height:220px;overflow:auto;margin-top:.75rem;border:1px solid #dbeafe;border-radius:8px;background:#fff">'
+                    + '<table style="width:100%;border-collapse:collapse;font-size:.78rem"><thead><tr style="background:#f8fafc">'
+                    + '<th style="padding:.45rem .75rem;text-align:left">Row</th><th style="padding:.45rem .75rem;text-align:left">Name</th><th style="padding:.45rem .75rem;text-align:left">Username</th><th style="padding:.45rem .75rem;text-align:left">Email</th><th style="padding:.45rem .75rem;text-align:left">Password</th>'
+                    + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div></div>';
+                const dl = document.getElementById('downloadGeneratedUserCredsBtn');
+                if (dl) dl.onclick = function () {
+                    const csv = ['row,name,username,email,password']
+                        .concat(generated.map(function (g) {
+                            return [g.row, g.name, g.username, g.email, g.password].map(function (v) {
+                                return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+                            }).join(',');
+                        })).join('\n');
+                    downloadCsvText(csv, 'generated_user_credentials.csv');
+                };
+            } else {
+                credsWrap.innerHTML = '';
+            }
         }
 
         showModal('userImportResultsModal');

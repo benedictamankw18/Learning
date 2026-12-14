@@ -364,6 +364,9 @@
             <button class="btn btn-outline btn-sm" id="exportPDFStudentsBtn" title="Export to PDF">
                 <i class="fas fa-file-pdf"></i> Export PDF
             </button>
+            <button class="btn btn-outline btn-sm" id="credentialCardsStudentsBtn" title="Print credential cards">
+                <i class="fas fa-id-card"></i> Credential Cards
+            </button>
             <button class="btn btn-primary btn-sm" id="addStudentBtn" title="Add Student">
                 <i class="fas fa-plus"></i> Add Student
             </button>
@@ -659,8 +662,9 @@
             <p style="font-size:.875rem;color:var(--text-secondary,#64748b);margin:0 0 1rem">
                 Upload a CSV file with student data. Download the
                 <a href="#" id="downloadTemplateLink" style="color:var(--primary,#3b82f6)">template</a> to get started.
-                Leave <code>student_id_number</code> blank to generate the school's index number automatically
-                (for example <code>PSHST-2026-0001</code>).
+                Leave <code>student_id_number</code> blank to generate the school's index number automatically.
+                <!-- fixerMarker: 2026-12-15 csv-auto-credentials -->
+                If <code>username</code>, <code>email</code>, or <code>password</code> is blank, the import will ask to generate them.
             </p>
             <div class="import-drop-zone" id="importDropZone">
                 <i class="fas fa-cloud-upload-alt"></i>

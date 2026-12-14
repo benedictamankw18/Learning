@@ -221,6 +221,15 @@
     display: grid;
     gap: 0.85rem;
   }
+  .sq-modal-backdrop.sq-maximized {
+    padding: 0;
+  }
+  .sq-modal-backdrop.sq-maximized .sq-modal {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
 
   .sq-grid-2 {
     display: grid;
@@ -241,6 +250,68 @@
   }
   .sq-panel-body {
     padding: 0.75rem 0.9rem;
+  }
+
+  /* fixerMarker: 2026-12-15 quiz-pre-start-briefing */
+  .sq-brief-desc {
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: #334155;
+    overflow-wrap: anywhere;
+  }
+  .sq-brief-desc.is-empty {
+    color: #94a3b8;
+    font-style: italic;
+  }
+  .sq-brief-desc p {
+    margin: 0.35rem 0;
+  }
+  .sq-brief-desc p:first-child {
+    margin-top: 0;
+  }
+  .sq-brief-desc p:last-child {
+    margin-bottom: 0;
+  }
+  .sq-brief-desc h1,
+  .sq-brief-desc h2,
+  .sq-brief-desc h3,
+  .sq-brief-desc h4,
+  .sq-brief-desc h5,
+  .sq-brief-desc h6 {
+    margin: 0.6rem 0 0.3rem;
+    color: #0f172a;
+    line-height: 1.3;
+  }
+  .sq-brief-desc ul,
+  .sq-brief-desc ol {
+    margin: 0.35rem 0;
+    padding-left: 1.35rem;
+  }
+  .sq-brief-desc img,
+  .sq-brief-desc video {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+  }
+  .sq-brief-desc iframe {
+    max-width: 100%;
+  }
+  .sq-brief-desc table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.4rem 0;
+  }
+  .sq-brief-desc table th,
+  .sq-brief-desc table td {
+    border: 1px solid #cbd5e1;
+    padding: 0.3rem 0.5rem;
+    text-align: left;
+  }
+  .sq-brief-desc blockquote {
+    margin: 0.4rem 0;
+    padding: 0.35rem 0.75rem;
+    border-left: 3px solid #cbd5e1;
+    color: #475569;
   }
 
   .sq-attempt-table {
@@ -310,6 +381,10 @@
     border: 1px solid #e2e8f0;
     border-radius: 12px;
     padding: 0.9rem;
+  }
+  .sq-question-page {
+    display: grid;
+    gap: 0.85rem;
   }
   .sq-question h4 {
     margin: 0 0 0.55rem;
@@ -461,11 +536,19 @@
 </section>
 
 <div id="sqDetailModal" class="sq-modal-backdrop" aria-hidden="true">
-  <div class="sq-modal">
+  <div class="sq-modal" role="dialog" aria-modal="true" aria-labelledby="sqDetailTitle">
     <div class="sq-modal-header">
       <h4 id="sqDetailTitle" style="margin: 0; color: #0f172a">Quiz Details</h4>
+      <p id="sqDetailBriefHint" class="sq-brief-hint" style="margin: 0.25rem 0 0; color: #64748b; font-size: 0.8rem">
+        Review the quiz details below, then start when you are ready.
+      </p>
     </div>
     <div class="sq-modal-body">
+      <!-- fixerMarker: 2026-12-15 quiz-pre-start-briefing -->
+      <section class="sq-panel">
+        <h5>Description</h5>
+        <div id="sqDetailDescription" class="sq-panel-body sq-brief-desc is-empty">No description provided.</div>
+      </section>
       <div class="sq-grid-2">
         <section class="sq-panel">
           <h5>Quiz Information</h5>
@@ -504,28 +587,7 @@
       <div id="sqQuestionNav" class="sq-qnav" style="margin-top: 0.7rem"></div>
     </div>
     <div class="sq-modal-body">
-      <section class="sq-question">
-        <h4 id="sqQuestionTitle">Question</h4>
-        <div
-          id="sqQuestionMeta"
-          style="font-size: 0.78rem; color: #64748b; margin-bottom: 0.5rem"
-        ></div>
-        <div
-          id="sqQuestionImageWrap"
-          style="display: none; margin-bottom: 0.6rem"
-        >
-          <img
-            id="sqQuestionImage"
-            alt="Question image"
-            style="
-              max-width: 100%;
-              border-radius: 10px;
-              border: 1px solid #e2e8f0;
-            "
-          />
-        </div>
-        <div id="sqQuestionOptions" class="sq-options"></div>
-      </section>
+      <div id="sqQuestionPage" class="sq-question-page"></div>
     </div>
     <div class="sq-modal-footer" style="justify-content: space-between">
       <div style="display: flex; gap: 0.5rem">
