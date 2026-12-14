@@ -707,43 +707,9 @@
           </div>
 
           <div class="tq-field" style="grid-column: 1 / -1">
-            <label for="quizDescriptionEditor">Description</label>
+            <label for="quizDescription">Description</label>
             <!-- fixerMarker: 2026-12-15 quiz-rich-description -->
-            <div class="tq-rte">
-              <div class="tq-rte-toolbar" role="toolbar" aria-label="Quiz description formatting">
-                <button type="button" data-rte="bold" title="Bold" aria-label="Bold"><i class="fas fa-bold" aria-hidden="true"></i></button>
-                <button type="button" data-rte="italic" title="Italic" aria-label="Italic"><i class="fas fa-italic" aria-hidden="true"></i></button>
-                <button type="button" data-rte="underline" title="Underline" aria-label="Underline"><i class="fas fa-underline" aria-hidden="true"></i></button>
-                <button type="button" data-rte="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><i class="fas fa-strikethrough" aria-hidden="true"></i></button>
-                <span class="tq-rte-divider" aria-hidden="true"></span>
-                <button type="button" data-rte="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><i class="fas fa-list-ul" aria-hidden="true"></i></button>
-                <button type="button" data-rte="insertOrderedList" title="Numbered list" aria-label="Numbered list"><i class="fas fa-list-ol" aria-hidden="true"></i></button>
-                <button type="button" data-rte="block" data-block="blockquote" title="Quote" aria-label="Quote"><i class="fas fa-quote-right" aria-hidden="true"></i></button>
-                <span class="tq-rte-divider" aria-hidden="true"></span>
-                <button type="button" data-rte="block" data-block="h2" title="Heading" aria-label="Heading"><i class="fas fa-heading" aria-hidden="true"></i></button>
-                <button type="button" data-rte="block" data-block="p" title="Paragraph" aria-label="Paragraph"><i class="fas fa-paragraph" aria-hidden="true"></i></button>
-                <span class="tq-rte-divider" aria-hidden="true"></span>
-                <button type="button" data-rte="link" title="Insert link" aria-label="Insert link"><i class="fas fa-link" aria-hidden="true"></i></button>
-                <button type="button" data-rte="image" title="Insert image" aria-label="Insert image"><i class="fas fa-image" aria-hidden="true"></i></button>
-                <button type="button" data-rte="video" title="Insert video file" aria-label="Insert video file"><i class="fas fa-video" aria-hidden="true"></i></button>
-                <button type="button" data-rte="embed" title="Embed YouTube/Vimeo" aria-label="Embed YouTube or Vimeo"><i class="fab fa-youtube" aria-hidden="true"></i></button>
-                <span class="tq-rte-divider" aria-hidden="true"></span>
-                <button type="button" data-rte="removeFormat" title="Clear formatting" aria-label="Clear formatting"><i class="fas fa-eraser" aria-hidden="true"></i></button>
-                <button type="button" data-rte="undo" title="Undo" aria-label="Undo"><i class="fas fa-rotate-left" aria-hidden="true"></i></button>
-                <button type="button" data-rte="redo" title="Redo" aria-label="Redo"><i class="fas fa-rotate-right" aria-hidden="true"></i></button>
-              </div>
-              <div
-                id="quizDescriptionEditor"
-                class="tq-rte-content"
-                contenteditable="true"
-                role="textbox"
-                aria-multiline="true"
-                data-placeholder="Describe quiz scope and instructions."
-              ></div>
-            </div>
-            <input id="quizDescriptionImageInput" type="file" accept="image/*" hidden />
-            <input id="quizDescriptionVideoInput" type="file" accept="video/*" hidden />
-            <textarea id="quizDescription" hidden></textarea>
+            <textarea id="quizDescription" class="tq-rte-editor" placeholder="Describe quiz scope and instructions."></textarea>
           </div>
 
           <div class="tq-field">
