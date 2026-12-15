@@ -54,6 +54,7 @@
         // Export
         on('exportStudentsBtn', 'click', exportStudents);
         on('exportPDFStudentsBtn', 'click', exportStudentsPDF);
+        on('credentialCardsStudentsBtn', 'click', printStudentCredentialCards);
 
         // Import
         on('importStudentsBtn', 'click', () => openImportModal());
@@ -812,6 +813,45 @@
     }
 
     // ─── Export PDF ───────────────────────────────────────────────────────────
+    async function printStudentCredentialCards() {
+        const params = new URLSearchParams({ page: 1, limit: 10000 });
+        if (S.search)    params.set('search',     S.search);
+        if (S.classId)   params.set('class_id',   S.classId);
+        if (S.programId) params.set('program_id', S.programId);
+        if (S.status)    params.set('status',     S.status);
+
+        if (typeof showToast === 'function') showToast('Preparing credential cards...', 'info');
+        try {
+            const res = await API.get(`${API_ENDPOINTS.STUDENTS}?${params}`);
+            if (!res || !res.success) {
+                if (typeof showToast === 'function') showToast('Failed to load students for cards', 'error');
+                return;
+            }
+            const rows = res.data || [];
+            if (!window.CredentialCards || typeof window.CredentialCards.open !== 'function') {
+                if (typeof showToast === 'function') showToast('Credential card generator is not available.', 'error');
+                return;
+            }
+            window.CredentialCards.open({
+                title: 'Student Credential Cards',
+                subtitle: 'Student Credential Card',
+                rows,
+                name: (s) => [s.first_name, s.last_name].filter(Boolean).join(' '),
+                fields: [
+                    { label: 'Student ID', key: 'student_id_number' },
+                    { label: 'Class', key: 'class_name' },
+                    { label: 'Program', key: 'program_name' },
+                    { label: 'Username', key: 'username' },
+                    { label: 'Email', key: 'email', full: true },
+                ],
+                footer: 'Generated from LMS student records'
+            });
+        } catch (err) {
+            console.error('Credential cards error:', err);
+            if (typeof showToast === 'function') showToast('Failed to generate credential cards', 'error');
+        }
+    }
+
     async function exportStudentsPDF() {
         const params = new URLSearchParams({ page: 1, limit: 10000 });
         if (S.search)    params.set('search',     S.search);
@@ -979,7 +1019,35 @@
         setText('confirmImportText', 'Importing…');
 
         const results = []; // { row, name, status: 'success'|'failed', reason }
-        const REQUIRED = ['first_name', 'last_name', 'email', 'username', 'password'];
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        // Username/email/password are optional: when missing, the server generates
+        // them from the name plus Institution Settings (domain/default password).
+        const REQUIRED = ['first_name', 'last_name'];
+
+        const missingCredRows = S.importRows.filter((row) => {
+            const username = String(row.username || '').trim();
+            const email = String(row.email || '').trim();
+            const password = String(row.password || '').trim();
+            return !username || !email || !password;
+        });
+        if (missingCredRows.length) {
+            const ok = window.confirm(
+                missingCredRows.length + ' row(s) are missing a username, email or password.\n\n'
+                + 'Generated credentials will use:\n'
+                + '• Username: Firstname.Lastname + number (e.g. jane.doe1)\n'
+                + '• Email: firstnamelastname@your school email domain\n'
+                + '• Password: your institution default password\n\n'
+                + 'Continue and generate the missing credentials?'
+            );
+            if (!ok) {
+                hide('confirmImportSpinner');
+                setText('confirmImportText', 'Import');
+                if (confirmBtn) confirmBtn.disabled = false;
+                return;
+            }
+        }
+
+        const generatedCredentials = [];
 
         for (let i = 0; i < S.importRows.length; i++) {
             const row  = S.importRows[i];
@@ -995,7 +1063,18 @@
             try {
                 const res = await API.post(API_ENDPOINTS.STUDENTS, row);
                 if (res && res.success) {
-                    results.push({ name, status: 'success', reason: '' });
+                    const data = res.data || {};
+                    const gc = data.generated_credentials;
+                    if (gc) {
+                        generatedCredentials.push({
+                            row: i + 2,
+                            name,
+                            username: gc.username || data.username || '',
+                            email: gc.email || data.email || '',
+                            password: gc.password || '',
+                        });
+                    }
+                    results.push({ name, status: 'success', reason: gc ? 'Credentials generated' : '' });
                 } else {
                     results.push({ name, status: 'failed', reason: res?.message || 'Unknown error' });
                 }
@@ -1018,12 +1097,13 @@
         const success = results.filter(r => r.status === 'success').length;
         closeImportModal();
         if (success) loadStudents();
-        showImportResults(results);
+        showImportResults(results, generatedCredentials);
     }
 
-    function showImportResults(results) {
+    function showImportResults(results, generatedCredentials) {
         const success = results.filter(r => r.status === 'success').length;
         const failed  = results.filter(r => r.status === 'failed').length;
+        const generated = Array.isArray(generatedCredentials) ? generatedCredentials : [];
 
         // Summary chips
         const summaryEl = q('#importResultsSummary');
@@ -1060,6 +1140,60 @@
             }).join('');
         }
 
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        // Show generated credentials so the admin can share them. Password is only
+        // available when the server generated it during this import.
+        let credsWrap = q('#importGeneratedCredentials');
+        if (!credsWrap) {
+            credsWrap = document.createElement('div');
+            credsWrap.id = 'importGeneratedCredentials';
+            const body = q('#importResultsBody')?.closest('div[style*="max-height"]')?.parentElement;
+            if (body) body.appendChild(credsWrap);
+        }
+        if (credsWrap) {
+            if (generated.length) {
+                const rowsHtml = generated.map((g) => `
+                    <tr style="border-bottom:1px solid #e2e8f0">
+                        <td style="padding:.45rem .75rem">${g.row}</td>
+                        <td style="padding:.45rem .75rem">${escapeHtml(g.name)}</td>
+                        <td style="padding:.45rem .75rem;font-family:monospace">${escapeHtml(g.username)}</td>
+                        <td style="padding:.45rem .75rem;font-family:monospace">${escapeHtml(g.email)}</td>
+                        <td style="padding:.45rem .75rem;font-family:monospace">${escapeHtml(g.password || '(unchanged)')}</td>
+                    </tr>`).join('');
+                credsWrap.innerHTML = `
+                    <div style="margin-top:1rem;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:.85rem">
+                        <div style="display:flex;justify-content:space-between;gap:.75rem;align-items:center;flex-wrap:wrap">
+                            <div>
+                                <strong style="color:#1e40af">Generated credentials</strong>
+                                <div style="font-size:.78rem;color:#475569;margin-top:.2rem">Save or share these now. Generated passwords are not shown again after this window is closed.</div>
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm" id="downloadGeneratedStudentCredsBtn"><i class="fas fa-download"></i> Download CSV</button>
+                        </div>
+                        <div style="max-height:220px;overflow:auto;margin-top:.75rem;border:1px solid #dbeafe;border-radius:8px;background:#fff">
+                            <table style="width:100%;border-collapse:collapse;font-size:.78rem">
+                                <thead><tr style="background:#f8fafc">
+                                    <th style="padding:.45rem .75rem;text-align:left">Row</th>
+                                    <th style="padding:.45rem .75rem;text-align:left">Name</th>
+                                    <th style="padding:.45rem .75rem;text-align:left">Username</th>
+                                    <th style="padding:.45rem .75rem;text-align:left">Email</th>
+                                    <th style="padding:.45rem .75rem;text-align:left">Password</th>
+                                </tr></thead>
+                                <tbody>${rowsHtml}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+                const dl = q('#downloadGeneratedStudentCredsBtn');
+                if (dl) dl.onclick = () => {
+                    const csv = ['row,name,username,email,password']
+                        .concat(generated.map(g => [g.row, g.name, g.username, g.email, g.password].map(csvEscape).join(',')))
+                        .join('\n');
+                    downloadCsv(csv, 'generated_student_credentials.csv');
+                };
+            } else {
+                credsWrap.innerHTML = '';
+            }
+        }
+
         setText('importResultsTitle', `Import Results \u2014 ${success} of ${results.length} students added`);
         openOverlay('importResultsOverlay');
     }
@@ -1069,15 +1203,27 @@
     }
 
     // fixerMarker: 2026-12-11 student-import-class-code
+    // fixerMarker: 2026-12-15 csv-auto-credentials
     function downloadCsvTemplate() {
         const headers = 'first_name,last_name,email,username,password,student_id_number,class_code,gender,date_of_birth,phone_number,parent_name,parent_phone,parent_email,enrollment_date';
         // Leave student_id_number blank to auto-generate the school's index
         // number (for example PSHST-2026-0001). Fill it in only when the
         // school already has an official ID to keep.
+        // Username/email/password can also be left blank: the import will ask to
+        // generate them (username firstname.lastnameN, email from school domain,
+        // password from institution default password).
         const sampleClassCode = (S.classes[0] && (S.classes[0].class_code || '')) || '';
-        const sample  = `Kwame,Mensah,kwame.mensah@school.edu.gh,kwame.mensah,Password123,,${sampleClassCode},male,2008-05-15,0244123456,Mrs. Mensah,0244987654,mensah@gmail.com,2024-09-01`;
+        const sample  = `Kwame,Mensah,,,,,${sampleClassCode},male,2008-05-15,0244123456,Mrs. Mensah,0244987654,,2024-09-01`;
 
-        const lines = [headers, sample, ''];
+        const lines = [
+            '# username/email/password may be left blank. If missing, the import can generate them for you.',
+            '# Generated username: Firstname.Lastname + number (e.g. jane.doe1)',
+            '# Generated email: firstnamelastname@your school email domain (set in Institution Settings)',
+            '# Generated password: the institution default password (set in Institution Settings)',
+            headers,
+            sample,
+            ''
+        ];
         lines.push('# Available class codes (reference only - remove these lines before import or keep them; commented lines are ignored)');
         lines.push('# class_code,class_name');
         if (S.classes.length) {

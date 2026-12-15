@@ -859,7 +859,9 @@
         const doc = new window.jspdf.jsPDF();
         const quiz = state.quiz || {};
         const title = quiz.title || `Quiz ${state.quizId}`;
-        const description = String(quiz.description || '').trim();
+        const description = window.LMSSanitize
+            ? window.LMSSanitize.text(quiz.description || '')
+            : String(quiz.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
         const duration = toNumber(quiz.duration_minutes, 0);
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();

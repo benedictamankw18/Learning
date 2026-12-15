@@ -51,6 +51,8 @@
             quizShowResults: document.getElementById('quizShowResults'),
             quizRandomizeQuestions: document.getElementById('quizRandomizeQuestions'),
             quizPreventBacktracking: document.getElementById('quizPreventBacktracking'),
+            quizAllowPause: document.getElementById('quizAllowPause'),
+            quizQuestionsPerPage: document.getElementById('quizQuestionsPerPage'),
             quizIsActivated: document.getElementById('quizIsActivated'),
             quizStartDate: document.getElementById('quizStartDate'),
             quizEndDate: document.getElementById('quizEndDate'),
@@ -678,7 +680,9 @@
             .map((quiz) => {
                 const id = Number(quiz.quiz_id || 0);
                 const title = quiz.title || `Quiz ${id}`;
-                const description = quiz.description || 'No description';
+                const description = window.LMSSanitize
+                    ? (window.LMSSanitize.text(quiz.description || '') || 'No description')
+                    : String(quiz.description || 'No description');
                 const type = String(quiz.quiz_type || 'graded');
                 const status = String(quiz.status || 'draft');
                 const duration = Number(quiz.duration_minutes || 0);
@@ -747,6 +751,9 @@
             elements.quizId.value = String(quiz.quiz_id || '');
             elements.quizTitle.value = quiz.title || '';
             elements.quizDescription.value = quiz.description || '';
+            if (window.QuizDescriptionEditor) {
+                window.QuizDescriptionEditor.setHtml(quiz.description || '');
+            }
             elements.quizDurationMinutes.value = String(quiz.duration_minutes || 30);
             elements.quizMaxAttempts.value = String(quiz.max_attempts || 1);
             elements.quizTotalPoints.value = String(Number(quiz.total_points || 0));
@@ -755,6 +762,8 @@
             elements.quizShowResults.value = quiz.show_results || 'after_end';
             elements.quizRandomizeQuestions.value = String(Number(quiz.randomize_questions || 0));
             elements.quizPreventBacktracking.value = String(Number(quiz.prevent_backtracking || 0));
+            elements.quizAllowPause.value = String(Number(quiz.allow_pause || 0));
+            elements.quizQuestionsPerPage.value = String(Number(quiz.questions_per_page || 1));
             elements.quizIsActivated.value = String(Number(quiz.is_activated || 0));
             elements.quizStartDate.value = toDateTimeLocal(quiz.start_date);
             elements.quizEndDate.value = toDateTimeLocal(quiz.end_date);
@@ -764,7 +773,12 @@
             elements.quizShowResults.value = 'after_end';
             elements.quizRandomizeQuestions.value = '0';
             elements.quizPreventBacktracking.value = '0';
+            elements.quizAllowPause.value = '0';
+            elements.quizQuestionsPerPage.value = '1';
             elements.quizIsActivated.value = '0';
+            if (window.QuizDescriptionEditor) {
+                window.QuizDescriptionEditor.setHtml('');
+            }
         }
 
         elements.quizModal.classList.add('open');
@@ -810,7 +824,9 @@
             course_id: courseId,
             section_id: elements.quizSectionId && elements.quizSectionId.value ? Number(elements.quizSectionId.value) : null,
             title: String(elements.quizTitle.value || '').trim(),
-            description: String(elements.quizDescription.value || '').trim() || null,
+            description: (window.QuizDescriptionEditor
+                ? String(window.QuizDescriptionEditor.getHtml() || '').trim()
+                : String(elements.quizDescription.value || '').trim()) || null,
             duration_minutes: duration,
             max_attempts: Number(elements.quizMaxAttempts.value || 1),
             status: elements.quizStatus.value || 'draft',
@@ -819,6 +835,8 @@
             show_results: elements.quizShowResults.value || 'after_end',
             randomize_questions: Number(elements.quizRandomizeQuestions.value || 0),
             prevent_backtracking: Number(elements.quizPreventBacktracking.value || 0),
+            allow_pause: Number(elements.quizAllowPause.value || 0),
+            questions_per_page: Math.max(1, Math.min(100, Number(elements.quizQuestionsPerPage.value || 1))),
             start_date: elements.quizStartDate.value ? new Date(elements.quizStartDate.value).toISOString() : null,
             end_date: elements.quizEndDate.value ? new Date(elements.quizEndDate.value).toISOString() : null
         };

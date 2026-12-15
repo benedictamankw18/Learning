@@ -131,6 +131,22 @@ const InstitutionSettings = (() => {
         elements.fileInputs.logo.addEventListener('change', handleLogoUpload);
         elements.fileInputs.banner.addEventListener('change', handleBannerUpload);
 
+        // fixerMarker: 2026-12-15 school-email-domain-default-password
+        // Reveal/hide the stored default user password without ever printing it
+        // into the page markup.
+        const passwordToggle = document.getElementById('toggleDefaultUserPassword');
+        const passwordField = document.getElementById('defaultUserPassword');
+        if (passwordToggle && passwordField) {
+            passwordToggle.addEventListener('click', () => {
+                const show = passwordField.type === 'password';
+                passwordField.type = show ? 'text' : 'password';
+                passwordToggle.setAttribute('aria-label', show ? 'Hide default password' : 'Show default password');
+                passwordToggle.innerHTML = show
+                    ? '<i class="fas fa-eye-slash"></i>'
+                    : '<i class="fas fa-eye"></i>';
+            });
+        }
+
         // Prevent form submission on Enter
         elements.form.addEventListener('submit', (e) => e.preventDefault());
 
@@ -443,6 +459,28 @@ const InstitutionSettings = (() => {
             }
         });
 
+        // fixerMarker: 2026-12-15 school-email-domain-default-password
+        // School email domain is stored without the leading "@".
+        const domainField = form.elements.school_email_domain;
+        if (domainField) {
+            const domain = String(domainField.value || '').trim().replace(/^@+/, '').toLowerCase();
+            if (!domain) {
+                errors.school_email_domain = 'School email domain is required';
+            } else if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
+                errors.school_email_domain = 'Enter a valid domain, for example gmail.com';
+            }
+        }
+
+        const defaultPasswordField = form.elements.default_user_password;
+        if (defaultPasswordField) {
+            const value = String(defaultPasswordField.value || '');
+            if (value.length < 8) {
+                errors.default_user_password = 'Default password must be at least 8 characters';
+            } else if (value.length > 255) {
+                errors.default_user_password = 'Default password must not exceed 255 characters';
+            }
+        }
+
         state.errors = errors;
         displayFieldErrors(errors);
         return Object.keys(errors).length === 0;
@@ -571,6 +609,18 @@ const InstitutionSettings = (() => {
         const bannerUrlField = elements.form.elements['banner_url'];
         if (logoUrlField?.value) data.logo_url = logoUrlField.value;
         if (bannerUrlField?.value) data.banner_url = bannerUrlField.value;
+
+        // fixerMarker: 2026-12-15 school-email-domain-default-password
+        // Normalize the domain the same way the API does. Never send an empty
+        // password: it would clear the stored default.
+        if (Object.prototype.hasOwnProperty.call(data, 'school_email_domain')) {
+            const domain = String(data.school_email_domain || '').trim().replace(/^@+/, '').toLowerCase();
+            data.school_email_domain = domain || 'gmail.com';
+        }
+        if (Object.prototype.hasOwnProperty.call(data, 'default_user_password')
+            && String(data.default_user_password || '') === '') {
+            delete data.default_user_password;
+        }
 
         return data;
     }

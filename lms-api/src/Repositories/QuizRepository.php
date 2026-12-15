@@ -226,6 +226,8 @@ class QuizRepository
                 show_results,
                 randomize_questions,
                 prevent_backtracking,
+                allow_pause,
+                questions_per_page,
                 start_date,
                 end_date
             ) VALUES (
@@ -241,6 +243,8 @@ class QuizRepository
                 :show_results,
                 :randomize_questions,
                 :prevent_backtracking,
+                :allow_pause,
+                :questions_per_page,
                 :start_date,
                 :end_date
             )
@@ -259,6 +263,8 @@ class QuizRepository
             'show_results' => $data['show_results'] ?? 'after_end',
             'randomize_questions' => $data['randomize_questions'] ?? 0,
             'prevent_backtracking' => $data['prevent_backtracking'] ?? 0,
+            'allow_pause' => $data['allow_pause'] ?? 0,
+            'questions_per_page' => $data['questions_per_page'] ?? 1,
             'start_date' => $data['start_date'] ?? null,
             'end_date' => $data['end_date'] ?? null
         ]);
@@ -286,6 +292,8 @@ class QuizRepository
             'show_results',
             'randomize_questions',
             'prevent_backtracking',
+            'allow_pause',
+            'questions_per_page',
             'start_date',
             'end_date'
         ];
@@ -531,6 +539,43 @@ class QuizRepository
         ]);
 
         return ['furthest_position' => $newFurthest, 'answer_locked' => $answerLocked, 'error' => null];
+    }
+
+    /**
+     * Mark every question on the opened page as reached.
+     *
+     * Paginated attempts show several questions at once. The submit-time
+     * backstop rejects answers beyond furthest_position, so the furthest point
+     * must advance to the end of the page when the page is opened. Answers are
+     * still locked individually when the student leaves the page.
+     */
+    public function advanceSubmissionFurthest(int $submissionId, int $position): ?int
+    {
+        $exists = $this->db->prepare("
+            SELECT submission_id FROM quiz_submissions WHERE submission_id = :submission_id
+        ");
+        $exists->execute(['submission_id' => $submissionId]);
+        if (!$exists->fetch(PDO::FETCH_ASSOC)) {
+            return null;
+        }
+
+        $advance = $this->db->prepare("
+            UPDATE quiz_submissions
+            SET furthest_position = GREATEST(furthest_position, :position)
+            WHERE submission_id = :submission_id
+        ");
+        $advance->execute([
+            'position' => $position,
+            'submission_id' => $submissionId,
+        ]);
+
+        $stmt = $this->db->prepare("
+            SELECT furthest_position FROM quiz_submissions WHERE submission_id = :submission_id
+        ");
+        $stmt->execute(['submission_id' => $submissionId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ? (int) $row['furthest_position'] : null;
     }
 
     /**
@@ -1590,10 +1635,54 @@ class QuizRepository
         // take priority; legacy attempts fall back to their JSON snapshot.
         $served = $this->getServedQuestionContent($submissionId);
 
-        // Process each answer
+        // Index provided answers by question_id so we can also count unanswered
+        // questions toward max_score (important for due-time auto-submit).
+        $answerMap = [];
         foreach ($answers as $answer) {
-            $questionId = $answer['question_id'];
-            $studentAnswer = $answer['answer'];
+            if (!is_array($answer)) {
+                continue;
+            }
+            $qid = (int) ($answer['question_id'] ?? 0);
+            if ($qid <= 0) {
+                continue;
+            }
+            $answerMap[$qid] = $answer['answer'] ?? null;
+        }
+
+        // Ensure we grade the full quiz question set.
+        $questionIds = $this->getSubmissionQuestionOrder($submissionId);
+        if (empty($questionIds)) {
+            $stmt = $this->db->prepare("
+                SELECT question_id
+                FROM quiz_question_links
+                WHERE quiz_id = :quiz_id
+                ORDER BY position ASC, question_id ASC
+            ");
+            $stmt->execute(['quiz_id' => $quiz['quiz_id']]);
+            $questionIds = array_map(
+                static fn(array $r): int => (int) ($r['question_id'] ?? 0),
+                $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []
+            );
+        }
+        foreach (array_keys($answerMap) as $qid) {
+            $qid = (int) $qid;
+            if ($qid > 0 && !in_array($qid, $questionIds, true)) {
+                $questionIds[] = $qid;
+            }
+        }
+
+        // Replace any existing answer rows (supports server-side auto-submit).
+        $del = $this->db->prepare("DELETE FROM quiz_submission_answers WHERE submission_id = :sid");
+        $del->execute(['sid' => $submissionId]);
+
+        // Process each question
+        foreach ($questionIds as $questionId) {
+            $questionId = (int) $questionId;
+            if ($questionId <= 0) {
+                continue;
+            }
+            $hasAnswer = array_key_exists($questionId, $answerMap);
+            $studentAnswer = $hasAnswer ? $answerMap[$questionId] : null;
 
             // Get the bank question and this quiz's points override.
             $stmt = $this->db->prepare("
@@ -1612,21 +1701,21 @@ class QuizRepository
                 continue;
             }
 
-            $servedContent = $served[(int) $questionId] ?? null;
+            $servedContent = $served[$questionId] ?? null;
             if ($servedContent !== null) {
                 $question['correct_answer'] = $servedContent['correct_answer'] ?? $question['correct_answer'];
                 $question['question_type'] = $servedContent['question_type'] ?? $question['question_type'];
                 $question['points'] = $servedContent['points'] ?? $question['points'];
             }
 
-            $maxScore += (int) $question['points'];
-            $normalizedStudentAnswer = $this->normalizeAnswerForComparison((string) $studentAnswer, (string) ($question['question_type'] ?? ''));
+            $maxScore += (float) ($question['points'] ?? 0);
+            $normalizedStudentAnswer = $this->normalizeAnswerForComparison((string) ($studentAnswer ?? ''), (string) ($question['question_type'] ?? ''));
             $normalizedCorrectAnswer = $this->normalizeAnswerForComparison((string) ($question['correct_answer'] ?? ''), (string) ($question['question_type'] ?? ''));
-            $isCorrect = strcasecmp($normalizedStudentAnswer, $normalizedCorrectAnswer) === 0;
-            $pointsEarned = $isCorrect ? $question['points'] : 0;
+            $isCorrect = $hasAnswer && $studentAnswer !== null && strcasecmp($normalizedStudentAnswer, $normalizedCorrectAnswer) === 0;
+            $pointsEarned = $isCorrect ? (float) ($question['points'] ?? 0) : 0;
             $totalScore += $pointsEarned;
 
-            // Save answer
+            // Save answer (including unanswered placeholders for auto-submit)
             $stmt = $this->db->prepare("
                 INSERT INTO quiz_submission_answers (
                     submission_id,
@@ -1646,10 +1735,7 @@ class QuizRepository
             $stmt->execute([
                 'submission_id' => $submissionId,
                 'question_id' => $questionId,
-                'answer' => $studentAnswer,
-                // Bind an integer: PDO::execute() sends booleans as strings,
-                // so false would become '' and strict-mode MySQL/MariaDB
-                // rejects that value for a tinyint column.
+                'answer' => $hasAnswer ? $studentAnswer : null,
                 'is_correct' => $isCorrect ? 1 : 0,
                 'points_earned' => $pointsEarned
             ]);
@@ -1697,6 +1783,118 @@ class QuizRepository
         }
 
         return $normalizedValue;
+    }
+
+    /**
+     * Overdue in-progress submissions (Time Due / end_date has passed).
+     *
+     * @return int[]
+     */
+    public function getOverdueInProgressSubmissionIds(?int $quizId = null, ?int $studentId = null): array
+    {
+        $sql = "
+            SELECT qs.submission_id
+            FROM quiz_submissions qs
+            INNER JOIN quizzes q ON q.quiz_id = qs.quiz_id
+            WHERE LOWER(COALESCE(qs.status, '')) = 'in_progress'
+              AND q.end_date IS NOT NULL
+              AND q.end_date < NOW()
+        ";
+        $params = [];
+
+        if ($quizId !== null) {
+            $sql .= " AND qs.quiz_id = :quiz_id";
+            $params['quiz_id'] = $quizId;
+        }
+        if ($studentId !== null) {
+            $sql .= " AND qs.student_id = :student_id";
+            $params['student_id'] = $studentId;
+        }
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        return array_map(static fn(array $r): int => (int) ($r['submission_id'] ?? 0), $rows);
+    }
+
+    /**
+     * Auto-submit an in-progress submission when its quiz Time Due (end_date)
+     * has passed. Missing answers are submitted as null so the full quiz is
+     * graded (max score includes unanswered questions).
+     */
+    public function autoSubmitOverdueSubmission(int $submissionId): bool
+    {
+        $submission = $this->getSubmissionById($submissionId);
+        if (!$submission) {
+            return false;
+        }
+        if (strtolower((string) ($submission['status'] ?? '')) !== 'in_progress') {
+            return false;
+        }
+
+        $stmt = $this->db->prepare("SELECT quiz_id, end_date FROM quizzes WHERE quiz_id = :id LIMIT 1");
+        $stmt->execute(['id' => (int) ($submission['quiz_id'] ?? 0)]);
+        $quiz = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$quiz) {
+            return false;
+        }
+
+        $end = $quiz['end_date'] ?? null;
+        if ($end === null || trim((string) $end) === '') {
+            return false;
+        }
+        $endTs = strtotime((string) $end);
+        if ($endTs === false || $endTs > time()) {
+            return false;
+        }
+
+        $questionIds = $this->getSubmissionQuestionOrder($submissionId);
+        if (empty($questionIds)) {
+            try {
+                $questionIds = $this->ensureSubmissionQuestionOrder($submissionId, (int) $quiz['quiz_id'], false);
+            } catch (\Throwable $e) {
+                $questionIds = [];
+            }
+        }
+        if (empty($questionIds)) {
+            $stmt = $this->db->prepare("
+                SELECT question_id
+                FROM quiz_question_links
+                WHERE quiz_id = :quiz_id
+                ORDER BY position ASC, question_id ASC
+            ");
+            $stmt->execute(['quiz_id' => (int) $quiz['quiz_id']]);
+            $questionIds = array_map(
+                static fn(array $r): int => (int) ($r['question_id'] ?? 0),
+                $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []
+            );
+        }
+
+        $stmt = $this->db->prepare("SELECT question_id, answer FROM quiz_submission_answers WHERE submission_id = :sid");
+        $stmt->execute(['sid' => $submissionId]);
+        $saved = [];
+        foreach (($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) as $row) {
+            $saved[(int) ($row['question_id'] ?? 0)] = $row['answer'] ?? null;
+        }
+
+        $answers = [];
+        foreach ($questionIds as $qid) {
+            $qid = (int) $qid;
+            if ($qid <= 0) {
+                continue;
+            }
+            $answers[] = [
+                'question_id' => $qid,
+                'answer' => array_key_exists($qid, $saved) ? $saved[$qid] : null,
+            ];
+        }
+
+        // Remove any existing answer rows so submitQuiz can insert cleanly.
+        $del = $this->db->prepare("DELETE FROM quiz_submission_answers WHERE submission_id = :sid");
+        $del->execute(['sid' => $submissionId]);
+
+        return $this->submitQuiz($submissionId, $answers, (int) ($submission['student_id'] ?? 0));
     }
 
     /**

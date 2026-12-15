@@ -13,10 +13,42 @@
 <!-- fixerMarker: 2026-12-11 teacher-import-employee-id -->
 <!-- fixerMarker: 2026-12-11 student-import-class-code -->
 <!-- fixerMarker: 2026-12-11 teacher-import-create-order -->
+<!-- fixerMarker: 2026-12-14 quiz-pause-questions-per-page -->
+<!-- fixerMarker: 2026-12-14 quiz-fullscreen -->
+<!-- fixerMarker: 2026-12-14 timetable-time-normalization -->
+<!-- fixerMarker: 2026-12-15 quiz-pre-start-briefing -->
+<!-- fixerMarker: 2026-12-15 quiz-rich-description -->
+<!-- fixerMarker: 2026-12-15 school-email-domain-default-password -->
+<!-- fixerMarker: 2026-12-15 csv-auto-credentials -->
 
 # Changelog
 
+## 2026-12-15
+
+- **Quiz pre-start briefing (student):** Clicking Start/Details opens the quiz briefing modal before an attempt begins. The briefing shows the sanitized rich description, attempts allowed/used/left, availability window, duration/points/questions, and status guidance; Start resumes an in-progress attempt when one exists.
+- **Quiz rich description:** Teacher quiz descriptions use a lightweight rich-text editor (bold/italic/lists/links/images/video/YouTube-Vimeo embeds, Word-paste cleanup). HTML is sanitized server-side (`App\Utils\HtmlSanitizer`) before storage and sanitized client-side before rendering.
+- **Institution user-defaults:** Admin Institution Settings now stores `school_email_domain` (default `gmail.com`) and `default_user_password` (default `12345678`, masked in UI). Values are used when generating missing imported credentials.
+- **CSV import auto-credentials:** User/teacher/student imports can generate missing username/email/password. Username format: `firstname.lastname<number>` (e.g. `jane.doe1`). Email format: `firstnamelastname@school_email_domain`. Password uses the institution default password. Import confirms before generation and shows/downloads generated credentials in results.
+
 All notable changes to the Learning LMS are documented here.
+
+## [Unreleased] - 2026-12-14
+
+### Added
+
+- Quiz setting **Can the quiz be paused** (`allow_pause`, default **No**). When **No**, a started attempt cannot be closed or paused until it is submitted; the attempt window shows a blocking notice and a browser `beforeunload` warning guards against accidental page exits. When **Yes**, students can close/pause the attempt window as before.
+- Quiz setting **Questions per page** (`questions_per_page`, default **1**, allowed `1-100`). The student attempt view now shows the configured number of questions per page with Previous/Next page navigation, and the question navigator highlights every question on the current page.
+- Starting a quiz now requests native browser fullscreen, with an expanded full-viewport modal fallback when fullscreen is denied. Fullscreen is released when the attempt is submitted or closed.
+- Additive migrations `lms-api/migrations/add_allow_pause_to_quizzes.php` and `lms-api/migrations/add_questions_per_page_to_quizzes.php`, plus fresh-install columns in `db/init/01-lms.sql`.
+- `POST /quiz-submissions/{id}/page` endpoint so paginated **Prevent Going Back** attempts can mark a page as reached before its answers are accepted.
+
+### Changed
+
+- With **Prevent Going Back** enabled, paginated attempts lock page navigation: Previous is disabled, the Next page stays disabled until every question on the current page is answered, and the server still enforces the furthest-position rule.
+
+### Fixed
+
+- Timetable import now normalizes `H:MM` times to `HH:MM` and compares them numerically, so rows like `9:35-10:30` are no longer rejected by string comparison. `admin/js/timetable.js` is cache-busted to `v=20261212`.
 
 ## [Unreleased] - 2026-12-11
 

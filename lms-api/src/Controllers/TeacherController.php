@@ -5,8 +5,10 @@ namespace App\Controllers;
 use App\Utils\Response;
 use App\Utils\Validator;
 use App\Utils\UuidHelper;
+use App\Utils\CredentialGenerator;
 use App\Repositories\TeacherRepository;
 use App\Repositories\UserRepository;
+use App\Repositories\InstitutionRepository;
 use App\Middleware\RoleMiddleware;
 use App\Security\AccessControl;
 
@@ -108,6 +110,50 @@ class TeacherController
         $institutionId = (int) $user['institution_id'];
         $data['institution_id'] = $institutionId;
 
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        // Missing credentials are generated from the name and the institution's
+        // User Account Defaults (school email domain / default password).
+        $firstName = trim((string) ($data['first_name'] ?? ''));
+        $lastName = trim((string) ($data['last_name'] ?? ''));
+        $username = trim((string) ($data['username'] ?? ''));
+        $email = trim((string) ($data['email'] ?? ''));
+        $password = trim((string) ($data['password'] ?? ''));
+        $generated = ['username' => false, 'email' => false, 'password' => false];
+
+        $settings = (new InstitutionRepository())->getSettings($institutionId);
+        $domain = CredentialGenerator::normalizeDomain($settings['school_email_domain'] ?? null);
+        $defaultPassword = CredentialGenerator::defaultPassword($settings['default_user_password'] ?? null);
+
+        if ($username === '' && $email !== '') {
+            $username = (string) preg_replace('/@.+$/', '', $email);
+            $generated['username'] = true;
+        }
+        if ($firstName === '' && $lastName === '' && $email !== '') {
+            $firstName = (string) preg_replace('/@.+$/', '', $email);
+        }
+        if ($username === '') {
+            $username = CredentialGenerator::generateUsername($firstName, $lastName, function (string $candidate) use ($institutionId): bool {
+                return $this->userRepo->isUsernameTaken($candidate, $institutionId);
+            });
+            $generated['username'] = true;
+        }
+        if ($email === '') {
+            $email = CredentialGenerator::generateEmail($firstName, $lastName, $domain, function (string $candidate): bool {
+                return $this->userRepo->isEmailTaken($candidate);
+            });
+            $generated['email'] = true;
+        }
+        if ($password === '') {
+            $password = $defaultPassword;
+            $generated['password'] = true;
+        }
+
+        $data['first_name'] = $firstName;
+        $data['last_name'] = $lastName;
+        $data['username'] = $username;
+        $data['email'] = $email;
+        $data['password'] = $password;
+
         // Auto-generate employee_id when missing (same behavior as Add Teacher UI),
         // so CSV imports don't fail when employee_id is omitted.
         $employeeId = trim((string) ($data['employee_id'] ?? ''));
@@ -173,7 +219,18 @@ class TeacherController
             $this->userRepo->assignRole($userId, (int) $teacherRole['role_id']);
         }
 
-        Response::success($this->teacherRepo->findById($teacherId), 201);
+        $created = $this->teacherRepo->findById($teacherId);
+        if (is_array($created) && ($generated['username'] || $generated['email'] || $generated['password'])) {
+            $created['generated_credentials'] = [
+                'username' => $created['username'] ?? $username,
+                'email' => $created['email'] ?? $email,
+                'password' => $generated['password'] ? $password : '',
+                'generated_username' => $generated['username'],
+                'generated_email' => $generated['email'],
+                'generated_password' => $generated['password'],
+            ];
+        }
+        Response::success($created, 201);
     }
 
     public function update(array $user, string $uuid): void

@@ -69,7 +69,12 @@ test('Student ID generation no longer hardcodes the STU prefix', function () {
         str_contains($studentsJs, 'SHS2024001'),
         'The CSV template must not ship a fake hardcoded index number'
     );
-    assertContains("const REQUIRED = ['first_name', 'last_name', 'email', 'username', 'password'];", $studentsJs);
+    // fixerMarker: 2026-12-15 csv-auto-credentials
+    // Username/email/password may be blank in CSV rows; the server generates
+    // them from the name plus Institution Settings defaults.
+    assertContains("const REQUIRED = ['first_name', 'last_name'];", $studentsJs);
+    assertContains('csv-auto-credentials', $studentsJs);
+    assertContains('generated_credentials', $studentsJs);
 });
 
 test('Student ID sequence increments per institution and year', function () {

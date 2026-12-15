@@ -397,6 +397,7 @@ return [
     'GET /quiz-submissions/{id}/questions' => ['controller' => 'QuizController', 'method' => 'getSubmissionQuestions', 'auth' => true],
     'GET /quiz-submissions/{id}/policy' => ['controller' => 'QuizController', 'method' => 'getSubmissionPolicy', 'auth' => true],
     'POST /quiz-submissions/{id}/progress' => ['controller' => 'QuizController', 'method' => 'recordProgress', 'auth' => true],
+    'POST /quiz-submissions/{id}/page' => ['controller' => 'QuizController', 'method' => 'advanceSubmissionPage', 'auth' => true],
     'GET /quizzes/{id}/my-attempts' => ['controller' => 'QuizController', 'method' => 'getMyAttempts', 'auth' => true],
 
     // Message routes (Private Messaging)

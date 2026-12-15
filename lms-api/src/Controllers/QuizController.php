@@ -13,6 +13,7 @@ use App\Repositories\StudentRepository;
 use App\Utils\Response;
 use App\Utils\Validator;
 use App\Utils\QuestionCsv;
+use App\Utils\HtmlSanitizer;
 use App\Middleware\RoleMiddleware;
 use App\Security\AccessControl;
 use DateTime;
@@ -96,6 +97,49 @@ class QuizController
         }
 
         return $allowInProgress && $this->repo->studentHasInProgressAttempt($quizId, $studentId);
+    }
+
+    /**
+     * fixerMarker: 2026-12-15 quiz-due-auto-submit
+     * If an in-progress attempt is past Time Due (quiz end_date), auto-submit it
+     * so paused/unfinished work is finalized when the deadline passes.
+     */
+    private function autoSubmitOverdueIfNeeded(array $submission): array
+    {
+        if (strtolower((string) ($submission['status'] ?? '')) !== 'in_progress') {
+            return $submission;
+        }
+
+        $quizId = (int) ($submission['quiz_id'] ?? 0);
+        $submissionId = (int) ($submission['submission_id'] ?? 0);
+        if ($quizId <= 0 || $submissionId <= 0) {
+            return $submission;
+        }
+
+        $quiz = $this->repo->findById($quizId);
+        $end = $quiz['end_date'] ?? null;
+        if ($end === null || trim((string) $end) === '') {
+            return $submission;
+        }
+        $endTs = strtotime((string) $end);
+        if ($endTs === false || $endTs > time()) {
+            return $submission;
+        }
+
+        try {
+            $submitted = $this->repo->autoSubmitOverdueSubmission($submissionId);
+            if ($submitted) {
+                $fresh = $this->repo->getSubmissionById($submissionId);
+                if (is_array($fresh)) {
+                    $this->notifyQuizSubmitted((int) ($fresh['quiz_id'] ?? $quizId), (int) ($fresh['student_id'] ?? 0));
+                    return $fresh;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Do not block reads if auto-submit fails; the attempt stays in progress.
+        }
+
+        return $submission;
     }
 
     /**
@@ -713,6 +757,8 @@ class QuizController
             ->numeric('max_attempts')
             ->numeric('randomize_questions')
             ->numeric('prevent_backtracking')
+            ->numeric('allow_pause')
+            ->numeric('questions_per_page')
             ->in('status', ['draft', 'active', 'archived'])
             ->in('quiz_type', ['graded', 'practice', 'survey'])
             ->in('show_results', ['instant', 'after_end', 'never']);
@@ -722,8 +768,28 @@ class QuizController
             return;
         }
 
+        // fixerMarker: 2026-12-14 quiz-pause-questions-per-page
         if (array_key_exists('prevent_backtracking', $data)) {
             $data['prevent_backtracking'] = !empty($data['prevent_backtracking']) ? 1 : 0;
+        }
+
+        if (array_key_exists('allow_pause', $data)) {
+            $data['allow_pause'] = !empty($data['allow_pause']) ? 1 : 0;
+        }
+
+        if (array_key_exists('questions_per_page', $data)) {
+            $data['questions_per_page'] = max(1, min(100, (int) $data['questions_per_page']));
+        }
+
+        // fixerMarker: 2026-12-15 quiz-rich-description
+        // Quiz descriptions are rich HTML and are rendered to students, so the
+        // server sanitizes them before storage. The client sanitizer is only a
+        // defence in depth for older records.
+        if (array_key_exists('description', $data)) {
+            $description = $data['description'];
+            $data['description'] = is_string($description)
+                ? HtmlSanitizer::clean($description)
+                : null;
         }
 
         if (array_key_exists('start_date', $data)) {
@@ -815,6 +881,8 @@ class QuizController
             ->numeric('max_attempts')
             ->numeric('randomize_questions')
             ->numeric('prevent_backtracking')
+            ->numeric('allow_pause')
+            ->numeric('questions_per_page')
             ->in('status', ['draft', 'active', 'archived'])
             ->in('quiz_type', ['graded', 'practice', 'survey'])
             ->in('show_results', ['instant', 'after_end', 'never']);
@@ -824,8 +892,25 @@ class QuizController
             return;
         }
 
+        // fixerMarker: 2026-12-14 quiz-pause-questions-per-page
         if (array_key_exists('prevent_backtracking', $data)) {
             $data['prevent_backtracking'] = !empty($data['prevent_backtracking']) ? 1 : 0;
+        }
+
+        if (array_key_exists('allow_pause', $data)) {
+            $data['allow_pause'] = !empty($data['allow_pause']) ? 1 : 0;
+        }
+
+        if (array_key_exists('questions_per_page', $data)) {
+            $data['questions_per_page'] = max(1, min(100, (int) $data['questions_per_page']));
+        }
+
+        // fixerMarker: 2026-12-15 quiz-rich-description
+        if (array_key_exists('description', $data)) {
+            $description = $data['description'];
+            $data['description'] = is_string($description)
+                ? HtmlSanitizer::clean($description)
+                : null;
         }
 
         if (array_key_exists('start_date', $data)) {
@@ -1005,6 +1090,8 @@ class QuizController
             return;
         }
 
+        // fixerMarker: 2026-12-15 quiz-due-auto-submit
+        $submission = $this->autoSubmitOverdueIfNeeded($submission);
         if (strtolower((string) ($submission['status'] ?? '')) !== 'in_progress') {
             Response::error('Quiz already submitted', 400);
             return;
@@ -1032,7 +1119,9 @@ class QuizController
             'submission_id' => $id,
             'questions' => $this->stripAnswerKeys($questions),
             'count' => count($questions),
-            'prevent_backtracking' => !empty($quiz['prevent_backtracking']) ? 1 : 0
+            'prevent_backtracking' => !empty($quiz['prevent_backtracking']) ? 1 : 0,
+            'allow_pause' => !empty($quiz['allow_pause']) ? 1 : 0,
+            'questions_per_page' => max(1, (int) ($quiz['questions_per_page'] ?? 1))
         ]);
     }
 
@@ -1068,6 +1157,8 @@ class QuizController
             return;
         }
 
+        // fixerMarker: 2026-12-15 quiz-due-auto-submit
+        $submission = $this->autoSubmitOverdueIfNeeded($submission);
         if (strtolower((string) ($submission['status'] ?? '')) !== 'in_progress') {
             Response::error('Quiz already submitted', 400);
             return;
@@ -1099,6 +1190,8 @@ class QuizController
             'prevent_backtracking' => !empty($quiz['prevent_backtracking']) ? 1 : 0,
             'furthest_position' => (int) ($submission['furthest_position'] ?? 0),
             'question_count' => count($questionIds),
+            'allow_pause' => !empty($quiz['allow_pause']) ? 1 : 0,
+            'questions_per_page' => max(1, (int) ($quiz['questions_per_page'] ?? 1)),
         ]);
     }
 
@@ -1204,6 +1297,112 @@ class QuizController
             'submission_id' => $id,
             'prevent_backtracking' => $preventBacktracking ? 1 : 0,
             'furthest_position' => $result['furthest_position'],
+            'allow_pause' => !empty($quiz['allow_pause']) ? 1 : 0,
+            'questions_per_page' => max(1, (int) ($quiz['questions_per_page'] ?? 1)),
+        ]);
+    }
+
+    /**
+     * Mark a page of questions as reached for a paginated attempt.
+     *
+     * POST /quiz-submissions/{id}/page
+     */
+    public function advanceSubmissionPage(array $user, int $id): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        if (!$roleMiddleware->requireRole(['student'])) {
+            return;
+        }
+
+        $studentId = $this->resolveStudentId($user);
+        if ($studentId === null) {
+            Response::forbidden('Student profile not found for this account');
+            return;
+        }
+
+        $submission = $this->repo->getSubmissionById($id);
+        if (!$submission) {
+            Response::error('Submission not found', 404);
+            return;
+        }
+
+        if ((int) $submission['student_id'] !== $studentId
+            || (int) $submission['institution_id'] !== AccessControl::institutionId($user)) {
+            Response::error('Submission not found', 404);
+            return;
+        }
+
+        if (strtolower((string) ($submission['status'] ?? '')) !== 'in_progress') {
+            Response::error('Quiz already submitted', 400);
+            return;
+        }
+
+        $quiz = $this->repo->findById((int) $submission['quiz_id']);
+        if (!$quiz) {
+            Response::error('Quiz not found', 404);
+            return;
+        }
+
+        if (!$this->isQuizActive($quiz)
+            || !$this->studentCanAccessQuiz((int) $quiz['quiz_id'], $studentId)) {
+            Response::error('Quiz not found', 404);
+            return;
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($data)) {
+            Response::error('Invalid JSON payload', 400);
+            return;
+        }
+
+        $validator = new Validator($data);
+        $validator->required(['page_end'])
+            ->numeric('page_end');
+        if ($validator->fails()) {
+            Response::validationError($validator->getErrors());
+            return;
+        }
+
+        $questionIds = $this->repo->getSubmissionQuestionOrder($id);
+        if (empty($questionIds)) {
+            $questionIds = $this->repo->ensureSubmissionQuestionOrder(
+                $id,
+                (int) $quiz['quiz_id'],
+                !empty($quiz['randomize_questions'])
+            );
+        }
+
+        $pageEnd = (int) $data['page_end'];
+        $lastPosition = count($questionIds) - 1;
+        if ($pageEnd < 0 || $pageEnd > $lastPosition) {
+            Response::error('Invalid question position', 400);
+            return;
+        }
+
+        // A page may only advance one page beyond the furthest reached
+        // position. Without this cap a client could jump the furthest position
+        // straight to the last question in one call and bypass the
+        // Prevent Going Back lock.
+        $perPage = max(1, (int) ($quiz['questions_per_page'] ?? 1));
+        $currentFurthest = (int) ($submission['furthest_position'] ?? 0);
+        $maxReachable = min($lastPosition, $currentFurthest + $perPage);
+        if ($pageEnd > $maxReachable) {
+            Response::error('Question navigation is disabled for this quiz', 400);
+            return;
+        }
+
+        $furthest = $this->repo->advanceSubmissionFurthest($id, $pageEnd);
+        if ($furthest === null) {
+            Response::error('Submission not found', 404);
+            return;
+        }
+
+        Response::success([
+            'submission_id' => $id,
+            'furthest_position' => $furthest,
+            'prevent_backtracking' => !empty($quiz['prevent_backtracking']) ? 1 : 0,
+            'allow_pause' => !empty($quiz['allow_pause']) ? 1 : 0,
+            'questions_per_page' => max(1, (int) ($quiz['questions_per_page'] ?? 1)),
         ]);
     }
 
@@ -1872,8 +2071,11 @@ class QuizController
             return;
         }
 
+        // fixerMarker: 2026-12-15 quiz-due-auto-submit
+        $submission = $this->autoSubmitOverdueIfNeeded($submission);
+
         // Check if already submitted
-        if ($submission['status'] === 'submitted') {
+        if (($submission['status'] ?? '') === 'submitted') {
             Response::error('Quiz already submitted', 400);
             return;
         }

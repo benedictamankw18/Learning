@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -167,9 +167,10 @@
 
         <div class="navbar-right">
           <!-- Search -->
-          <div class="search-box">
+          <div class="search-box" id="globalSearchBox">
             <i class="fas fa-search"></i>
-            <input type="text" placeholder="Search..." id="globalSearch" />
+            <input type="text" placeholder="Search pages or records..." id="globalSearch" autocomplete="off" />
+            <div class="global-search-results" id="globalSearchResults" role="listbox" aria-label="Search results"></div>
           </div>
 
           <!-- Notifications -->
@@ -268,7 +269,7 @@
                 <h3 id="totalStudents">0</h3>
                 <p>Total Students</p>
                 <div class="stat-change" id="studentsChange">
-                  <i class="fas fa-minus"></i> <span>—</span>
+                  <i class="fas fa-minus"></i> <span>â€”</span>
                 </div>
               </div>
             </div>
@@ -281,7 +282,7 @@
                 <h3 id="totalTeachers">0</h3>
                 <p>Total Teachers</p>
                 <div class="stat-change" id="teachersChange">
-                  <i class="fas fa-minus"></i> <span>—</span>
+                  <i class="fas fa-minus"></i> <span>â€”</span>
                 </div>
               </div>
             </div>
@@ -294,7 +295,7 @@
                 <h3 id="totalClasses">0</h3>
                 <p>Total Classes</p>
                 <div class="stat-change" id="classesChange">
-                  <i class="fas fa-minus"></i> <span>—</span>
+                  <i class="fas fa-minus"></i> <span>â€”</span>
                 </div>
               </div>
             </div>
@@ -307,7 +308,7 @@
                 <h3 id="totalCourses">0</h3>
                 <p>Active Subjects</p>
                 <div class="stat-change" id="coursesChange">
-                  <i class="fas fa-minus"></i> <span>—</span>
+                  <i class="fas fa-minus"></i> <span>â€”</span>
                 </div>
               </div>
             </div>
@@ -640,6 +641,7 @@
 
     <script src="./js/settings.js"></script>
     <script src="./js/myprofile.js"></script>
+    <script src="./js/credential-cards.js"></script>
     <script src="./js/students.js"></script>
     <script src="./js/promote-students.js?v=20260429"></script>
     <script src="./js/student-details.js"></script>
@@ -669,9 +671,11 @@
     <script src="./js/semesters.js?v=20260503"></script>
     <script src="./js/events.js?v=20260503"></script>
     <script src="../common/js/notifications.js?v=20260506"></script>
+    <script src="./js/global-search.js?v=20261214"></script>
       <script src="./js/institution-settings.js?v=20261130r2"></script>
     <!-- jsPDF and autoTable for timetable PDF export -->
     <script src="../assets/vendor/jspdf/jspdf.umd.min.js"></script>
     <script src="../assets/vendor/autotable/jspdf.plugin.autotable.min.js"></script>
   </body>
 </html>
+

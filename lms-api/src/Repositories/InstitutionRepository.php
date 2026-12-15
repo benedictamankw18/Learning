@@ -965,6 +965,8 @@ class InstitutionRepository
                 'allow_parent_registration',
                 'allow_student_self_enrollment',
                 'require_email_verification',
+                'school_email_domain',
+                'default_user_password',
                 'custom_css',
                 'custom_footer',
                 'social_facebook',

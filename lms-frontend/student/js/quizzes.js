@@ -1,6 +1,7 @@
 // fixerMarker: 2026-11-22 quiz-share-export-results-bank-picker
 // fixerMarker: 2026-11-23 quiz-timer-autosubmit-fix
 // fixerMarker: 2026-11-23 truefalse-result-answer-label
+// fixerMarker: 2026-12-15 quiz-pre-start-briefing
 /* ============================================
    Student Quizzes Module
    SPA fragment: student/page/quizzes.html
@@ -296,6 +297,8 @@
 
       detailModal: document.getElementById('sqDetailModal'),
       detailTitle: document.getElementById('sqDetailTitle'),
+      detailHint: document.getElementById('sqDetailBriefHint'),
+      detailDescription: document.getElementById('sqDetailDescription'),
       detailInfo: document.getElementById('sqDetailInfo'),
       detailSummary: document.getElementById('sqDetailSummary'),
       attemptHistory: document.getElementById('sqAttemptHistory'),
@@ -306,11 +309,7 @@
       takeTitle: document.getElementById('sqTakeTitle'),
       timer: document.getElementById('sqTimer'),
       questionNav: document.getElementById('sqQuestionNav'),
-      questionTitle: document.getElementById('sqQuestionTitle'),
-      questionMeta: document.getElementById('sqQuestionMeta'),
-      questionImageWrap: document.getElementById('sqQuestionImageWrap'),
-      questionImage: document.getElementById('sqQuestionImage'),
-      questionOptions: document.getElementById('sqQuestionOptions'),
+      questionPage: document.getElementById('sqQuestionPage'),
       prevBtn: document.getElementById('sqPrevQuestionBtn'),
       nextBtn: document.getElementById('sqNextQuestionBtn'),
       saveDraftBtn: document.getElementById('sqSaveDraftBtn'),
@@ -334,6 +333,44 @@
     if (!modal) return;
     modal.classList.remove('show');
     modal.setAttribute('aria-hidden', 'true');
+  }
+
+  // fixerMarker: 2026-12-14 quiz-fullscreen
+  function enterQuizFullscreen() {
+    if (E.takeModal) E.takeModal.classList.add('sq-maximized');
+    if (document.fullscreenElement) return;
+
+    // Fullscreen the whole page so the page itself fills the screen. The
+    // maximized modal class is the fallback when the browser denies it.
+    const target = document.documentElement;
+    const request = target.requestFullscreen || target.webkitRequestFullscreen || target.msRequestFullscreen;
+    if (typeof request !== 'function') return;
+    try {
+      const result = request.call(target);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch (_) {
+      // Keep the maximized modal fallback.
+    }
+  }
+
+  function exitQuizFullscreen() {
+    if (E.takeModal) E.takeModal.classList.remove('sq-maximized');
+    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (typeof exit !== 'function') return;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) return;
+    try {
+      const result = exit.call(document);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch (_) {
+      // Nothing else to do if the browser refuses to exit.
+    }
+  }
+
+  function guardBeforeUnload(event) {
+    if (!S.take || S.take.allowPause) return undefined;
+    event.preventDefault();
+    event.returnValue = '';
+    return '';
   }
 
   function setLoading(message) {
@@ -420,7 +457,10 @@
     const q = String(E.searchInput?.value || S.search || '').trim().toLowerCase();
     if (q) {
       rows = rows.filter((quiz) => {
-        const hay = [quiz.title, quiz.description, quiz.subject_name, quiz.subject_code, quiz.class_name]
+        const descriptionText = window.LMSSanitize
+          ? window.LMSSanitize.text(quiz.description || '')
+          : String(quiz.description || '');
+        const hay = [quiz.title, descriptionText, quiz.subject_name, quiz.subject_code, quiz.class_name]
           .join(' ')
           .toLowerCase();
         return hay.includes(q);
@@ -494,22 +534,62 @@
     const state = getQuizState(quiz);
     const hasInProgress = toNumber(meta.inProgressCount, 0) > 0;
     const canStart = state !== 'locked' && (meta.attemptsLeft > 0 || hasInProgress);
+    const windowReason = quizWindowReason(quiz);
 
     if (E.detailTitle) {
       E.detailTitle.textContent = quiz.title || ('Quiz #' + id);
+    }
+
+    // fixerMarker: 2026-12-15 quiz-pre-start-briefing
+    // The briefing surfaces the teacher's rich description before an attempt
+    // starts. Rendering goes through the shared sanitizer; when it is missing
+    // we fall back to escaped plain text rather than injecting raw HTML.
+    if (E.detailDescription) {
+      const raw = quiz.description == null ? '' : String(quiz.description).trim();
+      const html = raw
+        ? (window.LMSSanitize ? window.LMSSanitize.html(raw) : esc(raw))
+        : '';
+      if (html && html.trim()) {
+        E.detailDescription.innerHTML = html;
+        E.detailDescription.classList.remove('is-empty');
+      } else {
+        E.detailDescription.textContent = 'No description provided.';
+        E.detailDescription.classList.add('is-empty');
+      }
+    }
+
+    if (E.detailHint) {
+      let hint = 'Review the quiz details below, then start when you are ready.';
+      if (hasInProgress) {
+        hint = 'You have an attempt in progress. Continue where you left off.';
+      } else if (state === 'locked') {
+        if (windowReason === 'Not Yet Available') {
+          hint = 'This quiz is not available yet. Start: '
+            + formatDateTime(quiz.start_date) + '. Time Due: ' + formatDateTime(quiz.end_date) + '.';
+        } else if (windowReason === 'Closed') {
+          hint = 'This quiz is closed. Start: '
+            + formatDateTime(quiz.start_date) + '. Time Due: ' + formatDateTime(quiz.end_date) + '.';
+        } else {
+          hint = 'This quiz has not been activated by your teacher yet.';
+        }
+      } else if (meta.attemptsLeft <= 0) {
+        hint = 'You have used all allowed attempts for this quiz.';
+      }
+      E.detailHint.textContent = hint;
     }
 
     E.detailInfo.innerHTML = [
       '<div class="sq-row"><span>Subject</span><strong>' + esc(quiz.subject_name || '-') + '</strong></div>',
       '<div class="sq-row"><span>Class</span><strong>' + esc(quiz.class_name || '-') + '</strong></div>',
       '<div class="sq-row"><span>Status</span><strong>' + esc(statusLabel(state, quiz)) + '</strong></div>',
-      '<div class="sq-row"><span>Description</span><strong>' + esc(quiz.description || '-') + '</strong></div>',
       '<div class="sq-row"><span>Duration</span><strong>' + esc(String(toNumber(quiz.duration_minutes, 0))) + ' min</strong></div>',
       '<div class="sq-row"><span>Total Points</span><strong>' + esc(String(toNumber(quiz.total_points, 0))) + '</strong></div>',
       '<div class="sq-row"><span>Questions</span><strong>' + esc(String(toNumber(quiz.question_count, 0))) + '</strong></div>',
       '<div class="sq-row"><span>Attempts Allowed</span><strong>' + esc(String(meta.maxAttempts)) + '</strong></div>',
-      '<div class="sq-row"><span>Available From</span><strong>' + esc(formatDateTime(quiz.start_date)) + '</strong></div>',
-      '<div class="sq-row"><span>Available To</span><strong>' + esc(formatDateTime(quiz.end_date)) + '</strong></div>'
+      '<div class="sq-row"><span>Attempts Used</span><strong>' + esc(String(meta.count)) + '</strong></div>',
+      '<div class="sq-row"><span>Attempts Left</span><strong>' + esc(String(meta.attemptsLeft)) + '</strong></div>',
+      '<div class="sq-row"><span>Start</span><strong>' + esc(formatDateTime(quiz.start_date)) + '</strong></div>',
+      '<div class="sq-row"><span>Time Due</span><strong>' + esc(formatDateTime(quiz.end_date)) + '</strong></div>'
     ].join('');
 
     E.detailSummary.innerHTML = [
@@ -729,32 +809,81 @@
     if (!S.take) return;
     S.take.answers[String(questionId)] = String(answerValue || '');
     renderQuestionNav();
+    updatePageButtons();
   }
 
-  function getCurrentQuestion() {
-    if (!S.take || !Array.isArray(S.take.questions) || !S.take.questions.length) {
-      return null;
+  function getPerPage() {
+    if (!S.take) return 1;
+    return Math.max(1, Math.min(100, Math.floor(toNumber(S.take.perPage, 1)) || 1));
+  }
+
+  function getPageStart(index) {
+    const perPage = getPerPage();
+    const safe = Math.max(0, Math.floor(toNumber(index, 0)));
+    return Math.floor(safe / perPage) * perPage;
+  }
+
+  function getPageEnd(pageStart) {
+    if (!S.take) return pageStart;
+    return Math.min(pageStart + getPerPage(), S.take.questions.length) - 1;
+  }
+
+  function countUnansweredOnPage(pageStart) {
+    if (!S.take) return 0;
+    const end = getPageEnd(pageStart);
+    let unanswered = 0;
+    for (let i = pageStart; i <= end; i++) {
+      const q = S.take.questions[i];
+      const qid = String(q?.question_id || i);
+      if (String(S.take.answers[qid] ?? '').trim() === '') unanswered += 1;
     }
-    return S.take.questions[S.take.currentIndex] || null;
+    return unanswered;
   }
 
   function renderQuestionNav() {
     if (!S.take || !E.questionNav) return;
 
     const locked = Boolean(S.take.preventBacktracking);
+    const pageStart = getPageStart(S.take.currentIndex);
+    const pageEnd = getPageEnd(pageStart);
+    const total = S.take.questions.length;
+    const cur = Math.max(0, Math.min(S.take.currentIndex || 0, total - 1));
+    const windowSize = 2; // show current +/- 2
+    const show = new Set([0, total - 1]);
 
-    E.questionNav.innerHTML = S.take.questions.map((q, idx) => {
-      const qid = String(q.question_id || idx);
+    // Always show a small window around the current question/page.
+    for (let i = cur - windowSize; i <= cur + windowSize; i++) {
+      if (i >= 0 && i < total) show.add(i);
+    }
+    // Also show the current page range edges when questions_per_page > 1.
+    if (pageStart >= 0 && pageStart < total) show.add(pageStart);
+    if (pageEnd >= 0 && pageEnd < total) show.add(pageEnd);
+
+    const indices = Array.from(show).sort((a, b) => a - b);
+    let html = '';
+    let prev = -1;
+
+    for (const idx of indices) {
+      if (prev !== -1 && idx - prev > 1) {
+        html += '<span class="sq-qbtn sq-qellipsis" aria-hidden="true">…</span>';
+      }
+      prev = idx;
+
+      const q = S.take.questions[idx];
+      const qid = String(q?.question_id || idx);
       const answered = String(S.take.answers[qid] || '').trim() !== '';
+      const onCurrentPage = idx >= pageStart && idx <= pageEnd;
       const classes = [
         'sq-qbtn',
-        idx === S.take.currentIndex ? 'active' : '',
+        onCurrentPage ? 'active' : '',
         answered ? 'answered' : '',
         locked ? 'locked' : ''
       ].filter(Boolean).join(' ');
       const disabled = locked ? ' disabled title="Question navigation is disabled for this quiz"' : '';
-      return '<button class="' + classes + '" data-q-index="' + idx + '"' + disabled + '>' + (idx + 1) + '</button>';
-    }).join('');
+      html += '<button class="' + classes + '" data-q-index="' + idx + '"' + disabled + '>' + (idx + 1) + '</button>';
+    }
+
+    E.questionNav.innerHTML = html;
   }
 
   // Re-read the policy before every move: a quiz switched to "Prevent Going
@@ -765,12 +894,14 @@
       const res = await QuizAPI.getSubmissionPolicy(S.take.submissionId);
       const payload = res?.data || res || {};
       S.take.preventBacktracking = Number(payload.prevent_backtracking || 0) === 1;
+      S.take.allowPause = Number(payload.allow_pause || 0) === 1;
+      S.take.perPage = Math.max(1, Math.min(100, toNumber(payload.questions_per_page, S.take.perPage || 1)));
       S.take.furthestPosition = toNumber(payload.furthest_position, 0);
     } catch (error) {
       console.warn('Could not refresh quiz navigation policy', error);
     }
     renderQuestionNav();
-    renderCurrentQuestion();
+    renderQuestionPage();
   }
 
   // Report the question being left and its answer. The server keeps the first
@@ -789,6 +920,8 @@
       });
       const payload = res?.data || res || {};
       S.take.preventBacktracking = Number(payload.prevent_backtracking || 0) === 1;
+      S.take.allowPause = Number(payload.allow_pause || 0) === 1;
+      S.take.perPage = Math.max(1, Math.min(100, toNumber(payload.questions_per_page, S.take.perPage || 1)));
       S.take.furthestPosition = toNumber(payload.furthest_position, 0);
       return true;
     } catch (error) {
@@ -797,61 +930,189 @@
     }
   }
 
-  async function goToQuestion(idx) {
-    if (!S.take || idx < 0 || idx >= S.take.questions.length) return;
-    const fromIndex = S.take.currentIndex;
-    if (idx === fromIndex) return;
+  // Capture every question on the page being left. Locked quizzes require all
+  // answers first (checked by the caller); the server advances one position at
+  // a time, so pagination walks the page question by question.
+  async function recordPageProgress(pageStart) {
+    if (!S.take || !S.take.submissionId) return false;
+    const end = getPageEnd(pageStart);
 
-    // With Prevent Going Back, a question must be answered before it can be
-    // left behind. The server enforces the same rule on /progress.
-    if (S.take.preventBacktracking && idx > fromIndex) {
-      const currentQuestion = S.take.questions[fromIndex];
-      const currentQid = String(currentQuestion?.question_id || fromIndex);
-      if (String(S.take.answers[currentQid] ?? '').trim() === '') {
-        toast('Please answer this question before continuing.', 'error');
-        renderQuestionNav();
-        renderCurrentQuestion();
-        return;
-      }
+    // Free-navigation quizzes submit every answer at the end, so a page turn
+    // only needs a single marker. Sending one request per question would mean
+    // up to 100 calls per page for a large page size.
+    if (!S.take.preventBacktracking) {
+      return recordNavigation(end, Math.min(end + 1, S.take.questions.length - 1));
     }
 
-    const recorded = await recordNavigation(fromIndex, idx);
+    // Locked quizzes must capture and lock every answer on the page before it
+    // can be left. The server advances one position at a time.
+    for (let i = pageStart; i <= end; i++) {
+      const next = Math.min(i + 1, S.take.questions.length - 1);
+      const recorded = await recordNavigation(i, next);
+      if (!recorded) return false;
+    }
+    return true;
+  }
+
+  // Mark the opened page as reached without locking answers. Required for
+  // multi-question pages when Prevent Going Back rejects later positions.
+  async function advanceToPage(pageStart) {
+    if (!S.take || !S.take.submissionId) return false;
+    const pageEnd = getPageEnd(pageStart);
+    try {
+      const res = await QuizAPI.advancePage(S.take.submissionId, pageEnd);
+      const payload = res?.data || res || {};
+      S.take.furthestPosition = Math.max(
+        toNumber(S.take.furthestPosition, 0),
+        toNumber(payload.furthest_position, pageEnd)
+      );
+      return true;
+    } catch (error) {
+      toast(error?.message || 'Unable to open the next page of this quiz.', 'error');
+      return false;
+    }
+  }
+
+  async function goToQuestion(idx) {
+    if (!S.take || idx < 0 || idx >= S.take.questions.length) return;
+    const fromPageStart = getPageStart(S.take.currentIndex);
+    const targetPageStart = getPageStart(idx);
+
+    // Selecting another question on the same page never needs a server move.
+    if (targetPageStart === fromPageStart) {
+      S.take.currentIndex = idx;
+      saveDraft(false);
+      renderQuestionNav();
+      renderQuestionPage();
+      return;
+    }
+
+    // Prevent Going Back only allows forward movement, one page at a time.
+    if (S.take.preventBacktracking) {
+      toast('Page navigation is disabled for this quiz.', 'error');
+      return;
+    }
+
+    const recorded = await recordPageProgress(fromPageStart);
     if (!recorded) return;
 
     S.take.currentIndex = idx;
     saveDraft(false);
     renderQuestionNav();
-    renderCurrentQuestion();
+    renderQuestionPage();
   }
 
-  function renderCurrentQuestion() {
-    const question = getCurrentQuestion();
-    if (!question || !E.questionTitle || !E.questionOptions) return;
+  async function goToNextPage() {
+    if (!S.take) return;
+    const pageStart = getPageStart(S.take.currentIndex);
+    const nextStart = pageStart + getPerPage();
+    if (nextStart >= S.take.questions.length) return;
 
-    const idx = S.take.currentIndex;
+    const unanswered = countUnansweredOnPage(pageStart);
+    if (S.take.preventBacktracking && unanswered > 0) {
+      toast(
+        getPerPage() === 1
+          ? 'Please answer this question before continuing.'
+          : 'Answer all questions on this page before continuing.',
+        'error'
+      );
+      renderQuestionNav();
+      renderQuestionPage();
+      return;
+    }
+
+    const recorded = await recordPageProgress(pageStart);
+    if (!recorded) return;
+
+    // A paginated locked quiz must mark the whole next page as reached before
+    // its answers are accepted at submit time.
+    if (S.take.preventBacktracking) {
+      const advanced = await advanceToPage(nextStart);
+      if (!advanced) return;
+    }
+
+    S.take.currentIndex = nextStart;
+    saveDraft(false);
+    renderQuestionNav();
+    renderQuestionPage();
+  }
+
+  async function goToPrevPage() {
+    if (!S.take || S.take.preventBacktracking) return;
+    const pageStart = getPageStart(S.take.currentIndex);
+    const prevStart = Math.max(0, pageStart - getPerPage());
+    if (prevStart === pageStart) return;
+
+    const recorded = await recordPageProgress(pageStart);
+    if (!recorded) return;
+
+    S.take.currentIndex = prevStart;
+    saveDraft(false);
+    renderQuestionNav();
+    renderQuestionPage();
+  }
+
+  // Keep Previous/Next in sync with the current page and the Prevent Going
+  // Back rule: a locked quiz cannot page back and cannot leave a page until
+  // every question on it is answered. Called on answer changes so the state
+  // updates without re-rendering the page (which would drop textarea focus).
+  function updatePageButtons() {
+    if (!S.take) return;
     const total = S.take.questions.length;
+    const pageStart = getPageStart(S.take.currentIndex);
+    if (E.prevBtn) {
+      E.prevBtn.disabled = Boolean(S.take.preventBacktracking) || pageStart <= 0;
+    }
+    if (E.nextBtn) {
+      const atLastPage = pageStart + getPerPage() >= total;
+      const pageIncomplete = Boolean(S.take.preventBacktracking) && countUnansweredOnPage(pageStart) > 0;
+      E.nextBtn.disabled = atLastPage || pageIncomplete;
+    }
+  }
+
+  // fixerMarker: 2026-12-14 quiz-questions-per-page
+  function renderQuestionPage() {
+    if (!S.take || !E.questionPage) return;
+
+    const total = S.take.questions.length;
+    const pageStart = getPageStart(S.take.currentIndex);
+    const pageEnd = getPageEnd(pageStart);
+    const questions = S.take.questions.slice(pageStart, pageEnd + 1);
+
+    E.questionPage.innerHTML = questions.map((question, offset) => {
+      return renderQuestionBlock(question, pageStart + offset, total);
+    }).join('');
+
+    E.questionPage.querySelectorAll('input[type="radio"][data-qid]').forEach((input) => {
+      input.addEventListener('change', (event) => {
+        setAnswer(String(event.target.dataset.qid || ''), event.target.value);
+        const block = event.target.closest('.sq-question');
+        if (block) {
+          block.querySelectorAll('.sq-option').forEach((label) => {
+            label.classList.toggle('selected', Boolean(label.querySelector('input')?.checked));
+          });
+        }
+      });
+    });
+
+    E.questionPage.querySelectorAll('textarea[data-qid]').forEach((textarea) => {
+      textarea.addEventListener('input', (event) => {
+        setAnswer(String(event.target.dataset.qid || ''), event.target.value || '');
+      });
+    });
+
+    updatePageButtons();
+  }
+
+  function renderQuestionBlock(question, idx, total) {
     const type = getQuestionType(question);
     const qid = String(question.question_id || idx);
     const currentAnswer = String(S.take.answers[qid] || '');
-
-    E.questionTitle.textContent = 'Q' + (idx + 1) + ' of ' + total + ': ' + String(question.question_text || '-');
-    if (E.questionMeta) {
-      const pts = toNumber(question.points, 0);
-      E.questionMeta.textContent = 'Type: ' + type.replace(/_/g, ' ') + ' • Points: ' + pts;
-    }
-
     const imagePath = toAccessibleImageUrl(question.image_question || question.image_name || '');
     const imageUrl = toAbsoluteUrl(imagePath);
-    if (E.questionImageWrap && E.questionImage) {
-      if (imageUrl) {
-        E.questionImage.src = imageUrl;
-        E.questionImageWrap.style.display = 'block';
-      } else {
-        E.questionImage.src = '';
-        E.questionImageWrap.style.display = 'none';
-      }
-    }
+    const points = toNumber(question.points, 0);
 
+    let optionsHtml = '';
     if (type === 'multiple_choice' || type === 'true_false') {
       let options = normalizeQuestionOptions(question);
       if (!options.length && type === 'true_false') {
@@ -861,35 +1122,30 @@
         ];
       }
 
-      E.questionOptions.innerHTML = '<div class="sq-options">' + options.map((opt) => {
+      optionsHtml = '<div class="sq-options">' + options.map((opt) => {
         const value = opt.label || opt.text;
         const selected = currentAnswer === value;
         return [
           '<label class="sq-option' + (selected ? ' selected' : '') + '">',
-          '<input type="radio" name="sqQuestionOption" value="' + esc(value) + '" ' + (selected ? 'checked' : '') + '>',
+          '<input type="radio" name="sqOption_' + esc(qid) + '" value="' + esc(value) + '" ' + (selected ? 'checked' : '') + ' data-qid="' + esc(qid) + '">',
           '<span><strong>' + esc(opt.label) + '.</strong> ' + esc(opt.text) + '</span>',
           '</label>'
         ].join('');
       }).join('') + '</div>';
-
-      E.questionOptions.querySelectorAll('input[name="sqQuestionOption"]').forEach((input) => {
-        input.addEventListener('change', (event) => {
-          setAnswer(qid, event.target.value);
-          renderCurrentQuestion();
-        });
-      });
     } else {
-      E.questionOptions.innerHTML = '<textarea id="sqFreeAnswer" class="sq-textarea" placeholder="Type your answer here...">' + esc(currentAnswer) + '</textarea>';
-      const ta = document.getElementById('sqFreeAnswer');
-      if (ta) {
-        ta.addEventListener('input', (event) => {
-          setAnswer(qid, event.target.value || '');
-        });
-      }
+      optionsHtml = '<textarea class="sq-textarea" data-qid="' + esc(qid) + '" placeholder="Type your answer here...">' + esc(currentAnswer) + '</textarea>';
     }
 
-    if (E.prevBtn) E.prevBtn.disabled = Boolean(S.take.preventBacktracking) || idx <= 0;
-    if (E.nextBtn) E.nextBtn.disabled = idx >= total - 1;
+    return [
+      '<section class="sq-question" data-question-index="' + idx + '">',
+      '<h4>Q' + (idx + 1) + ' of ' + total + ': ' + esc(String(question.question_text || '-')) + '</h4>',
+      '<div style="font-size: 0.78rem; color: #64748b; margin-bottom: 0.5rem">Type: ' + esc(type.replace(/_/g, ' ')) + ' • Points: ' + esc(String(points)) + '</div>',
+      imageUrl
+        ? '<div style="margin-bottom: 0.6rem"><img src="' + esc(imageUrl) + '" alt="Question image" style="max-width: 100%; border-radius: 10px; border: 1px solid #e2e8f0" /></div>'
+        : '',
+      optionsHtml,
+      '</section>'
+    ].join('');
   }
 
   function updateTimerDisplay() {
@@ -1079,6 +1335,26 @@
     }
   }
 
+  // fixerMarker: 2026-12-15 quiz-pre-start-briefing
+  // Opening a quiz now always shows the briefing first. Attempt data is
+  // rendered immediately from the cached snapshot, then refreshed in the
+  // background so the Start/Continue button reflects the latest attempt.
+  function openBriefing(quiz) {
+    if (!quiz) return;
+
+    S.selectedQuiz = quiz;
+    renderDetail(quiz);
+    openModal(E.detailModal);
+
+    loadQuizAttempts(quiz)
+      .then(() => {
+        if (S.selectedQuiz && quizIdOf(S.selectedQuiz) === quizIdOf(quiz)) {
+          renderDetail(quiz);
+        }
+      })
+      .catch(() => {});
+  }
+
   async function submitCurrentQuiz(isAutoSubmit) {
     if (!S.take || S.isSubmitting) return;
 
@@ -1136,6 +1412,7 @@
 
       clearDraft(quizId);
       stopTimer();
+      exitQuizFullscreen();
 
       renderResult({
         quiz: quiz,
@@ -1170,8 +1447,8 @@
 
     if (!isQuizWindowOpen(quiz) && resumableSubmissionId <= 0) {
       toast(
-        'This quiz is available from ' + formatDateTime(quiz?.start_date)
-          + ' to ' + formatDateTime(quiz?.end_date) + '.',
+        'This quiz is available. Start: ' + formatDateTime(quiz?.start_date)
+          + '. Time Due: ' + formatDateTime(quiz?.end_date) + '.',
         'warning'
       );
       return;
@@ -1184,6 +1461,8 @@
       toast('Maximum attempts reached for this quiz.', 'warning');
       return;
     }
+
+    enterQuizFullscreen();
 
     try {
       let submissionId = 0;
@@ -1218,6 +1497,8 @@
         timeLeftSeconds: Math.max(60, toNumber(startPayload.duration_minutes, toNumber(quiz.duration_minutes, 1)) * 60),
         warned: false,
         preventBacktracking: Number(qPayload.prevent_backtracking || 0) === 1,
+        allowPause: Number(qPayload.allow_pause || 0) === 1,
+        perPage: Math.max(1, Math.min(100, toNumber(qPayload.questions_per_page, 1))),
       };
 
       // A locked attempt must never resume from a draft written by another
@@ -1242,11 +1523,18 @@
       }
 
       await refreshSubmissionPolicy();
+      if (S.take.preventBacktracking) {
+        await advanceToPage(getPageStart(S.take.currentIndex));
+      }
       updateTimerDisplay();
       openModal(E.takeModal);
       closeModal(E.detailModal);
       startTimer();
     } catch (error) {
+      // A failed start must not leave a half-built attempt behind, or the
+      // beforeunload pause guard would stay armed with no quiz on screen.
+      S.take = null;
+      exitQuizFullscreen();
       toast(error?.message || 'Failed to start quiz.', 'error');
     }
   }
@@ -1305,14 +1593,9 @@
 
       S.selectedQuiz = quiz;
 
-      if (action === 'details') {
-        renderDetail(quiz);
-        openModal(E.detailModal);
+      if (action === 'details' || action === 'start') {
+        openBriefing(quiz);
         return;
-      }
-
-      if (action === 'start') {
-        startQuiz(quiz).catch(() => {});
       }
     });
 
@@ -1337,7 +1620,9 @@
 
     E.startQuizBtn?.addEventListener('click', () => {
       if (!S.selectedQuiz) return;
-      startQuiz(S.selectedQuiz).catch(() => {});
+      const meta = getQuizMeta(S.selectedQuiz);
+      const resumeId = toNumber(meta.inProgressSubmissionId, 0);
+      startQuiz(S.selectedQuiz, resumeId > 0 ? resumeId : undefined).catch(() => {});
     });
 
     E.detailModal?.addEventListener('click', (event) => {
@@ -1353,17 +1638,30 @@
     });
 
     E.takeModal?.addEventListener('click', async (event) => {
-      if (event.target === E.takeModal) {
-        const shouldClose = await showPopup('Closing now will keep your draft locally. Close quiz attempt window?', {
-          title: 'Close Quiz Attempt?',
-          confirmText: 'Close',
-          cancelText: 'Stay',
+      if (event.target !== E.takeModal || !S.take) return;
+
+      if (!S.take.allowPause) {
+        await showPopup('This quiz cannot be closed or paused until you submit it.', {
+          title: 'Quiz cannot be paused',
+          confirmText: 'Continue Quiz',
+          showCancel: false,
         });
-        if (!shouldClose) return;
-        saveDraft(false);
-        stopTimer();
-        closeModal(E.takeModal);
+        return;
       }
+
+      const shouldClose = await showPopup('Closing now will keep your draft locally. Close quiz attempt window?', {
+        title: 'Close Quiz Attempt?',
+        confirmText: 'Close',
+        cancelText: 'Stay',
+      });
+      if (!shouldClose) return;
+      saveDraft(false);
+      stopTimer();
+      exitQuizFullscreen();
+      closeModal(E.takeModal);
+      // Clear the active attempt so the beforeunload pause guard cannot leak
+      // into the rest of the session after an allowed pause.
+      S.take = null;
     });
 
     E.questionNav?.addEventListener('click', async (event) => {
@@ -1373,7 +1671,7 @@
       await refreshSubmissionPolicy();
       if (S.take.preventBacktracking) {
         renderQuestionNav();
-        renderCurrentQuestion();
+        renderQuestionPage();
         return;
       }
       await goToQuestion(idx);
@@ -1384,22 +1682,30 @@
       await refreshSubmissionPolicy();
       if (S.take.preventBacktracking) {
         renderQuestionNav();
-        renderCurrentQuestion();
+        renderQuestionPage();
         return;
       }
-      await goToQuestion(S.take.currentIndex - 1);
+      await goToPrevPage();
     });
 
     E.nextBtn?.addEventListener('click', async () => {
       if (!S.take || !E.nextBtn || E.nextBtn.disabled) return;
       await refreshSubmissionPolicy();
-      await goToQuestion(S.take.currentIndex + 1);
+      await goToNextPage();
     });
 
     E.saveDraftBtn?.addEventListener('click', () => saveDraft());
     E.submitQuizBtn?.addEventListener('click', () => {
       submitCurrentQuiz(false).catch(() => {});
     });
+
+    // Register once for the lifetime of the window. SPA page reloads rebuild
+    // the page DOM (clearing dataset.bound), so an unguarded addEventListener
+    // here would stack duplicate beforeunload handlers on every visit.
+    if (!window.__sqBeforeUnloadBound) {
+      window.addEventListener('beforeunload', guardBeforeUnload);
+      window.__sqBeforeUnloadBound = true;
+    }
 
     E.root.dataset.bound = '1';
   }

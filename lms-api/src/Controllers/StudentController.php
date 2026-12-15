@@ -6,6 +6,7 @@ use App\Utils\Response;
 use App\Utils\StudentId;
 use App\Utils\Validator;
 use App\Utils\UuidHelper;
+use App\Utils\CredentialGenerator;
 use App\Repositories\StudentRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\ClassRepository;
@@ -206,6 +207,59 @@ class StudentController
         }
 
         $data = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($data)) {
+            Response::badRequest('Invalid JSON payload');
+            return;
+        }
+
+        // Add institution_id for multi-tenant support
+        if ($user['role'] !== 'super_admin') {
+            $data['institution_id'] = $user['institution_id'];
+        }
+
+        $institutionId = isset($data['institution_id']) ? (int) $data['institution_id'] : null;
+
+        // fixerMarker: 2026-12-15 csv-auto-credentials
+        $firstName = trim((string) ($data['first_name'] ?? ''));
+        $lastName = trim((string) ($data['last_name'] ?? ''));
+        $username = trim((string) ($data['username'] ?? ''));
+        $email = trim((string) ($data['email'] ?? ''));
+        $password = trim((string) ($data['password'] ?? ''));
+        $generated = ['username' => false, 'email' => false, 'password' => false];
+
+        $settings = $institutionId ? (new InstitutionRepository())->getSettings((int) $institutionId) : null;
+        $domain = CredentialGenerator::normalizeDomain($settings['school_email_domain'] ?? null);
+        $defaultPassword = CredentialGenerator::defaultPassword($settings['default_user_password'] ?? null);
+
+        if ($username === '' && $email !== '') {
+            $username = (string) preg_replace('/@.+$/', '', $email);
+            $generated['username'] = true;
+        }
+        if ($firstName === '' && $lastName === '' && $email !== '') {
+            $firstName = (string) preg_replace('/@.+$/', '', $email);
+        }
+        if ($username === '') {
+            $username = CredentialGenerator::generateUsername($firstName, $lastName, function (string $candidate) use ($institutionId): bool {
+                return $this->userRepo->isUsernameTaken($candidate, $institutionId);
+            });
+            $generated['username'] = true;
+        }
+        if ($email === '') {
+            $email = CredentialGenerator::generateEmail($firstName, $lastName, $domain, function (string $candidate): bool {
+                return $this->userRepo->isEmailTaken($candidate);
+            });
+            $generated['email'] = true;
+        }
+        if ($password === '') {
+            $password = $defaultPassword;
+            $generated['password'] = true;
+        }
+
+        $data['first_name'] = $firstName;
+        $data['last_name'] = $lastName;
+        $data['username'] = $username;
+        $data['email'] = $email;
+        $data['password'] = $password;
 
         $validator = new Validator($data);
         $validator->required(['username', 'email', 'password', 'first_name', 'last_name'])
@@ -216,13 +270,6 @@ class StudentController
             Response::validationError($validator->getErrors());
             return;
         }
-
-        // Add institution_id for multi-tenant support
-        if ($user['role'] !== 'super_admin') {
-            $data['institution_id'] = $user['institution_id'];
-        }
-
-        $institutionId = isset($data['institution_id']) ? (int) $data['institution_id'] : null;
 
         // Student IDs are optional. When the form or CSV leaves the column
         // blank, derive the school prefix (e.g. PSHST-2026-0001) instead of
@@ -318,6 +365,16 @@ class StudentController
         }
 
         $student = $this->studentRepo->findById($studentId);
+        if (is_array($student) && ($generated['username'] || $generated['email'] || $generated['password'])) {
+            $student['generated_credentials'] = [
+                'username' => $student['username'] ?? $username,
+                'email' => $student['email'] ?? $email,
+                'password' => $generated['password'] ? $password : '',
+                'generated_username' => $generated['username'],
+                'generated_email' => $generated['email'],
+                'generated_password' => $generated['password'],
+            ];
+        }
 
         Response::success($student, 201);
     }
