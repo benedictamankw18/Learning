@@ -989,15 +989,40 @@ class UserRepository
     /**
      * Get users by institution (paginated)
      */
-    public function getByInstitution(int $institutionId, int $page = 1, int $limit = 20): array
+    public function getByInstitution(int $institutionId, int $page = 1, int $limit = 20, string $search = ''): array
     {
         try {
             $offset = ($page - 1) * $limit;
+            $search = trim($search);
 
-            $stmt = $this->db->prepare("\n                SELECT u.*, i.institution_name AS institution_name, GROUP_CONCAT(DISTINCT r.role_name) as roles,
-                MAX(CASE WHEN la.is_successful = 1 THEN la.login_time END) AS last_login\n                FROM users u\n                LEFT JOIN user_roles ur ON u.user_id = ur.user_id\n                LEFT JOIN roles r ON ur.role_id = r.role_id\n                LEFT JOIN institutions i on i.institution_id = u.institution_id\n                LEFT JOIN login_activity la ON la.user_id = u.user_id\n                WHERE u.deleted_at IS NULL AND u.institution_id = :institution_id\n                GROUP BY u.user_id\n                ORDER BY u.created_at DESC\n                LIMIT :limit OFFSET :offset\n            ");
+            $where = "u.deleted_at IS NULL AND u.institution_id = :institution_id";
+            if ($search !== '') {
+                $where .= " AND (u.first_name LIKE :s1 OR u.last_name LIKE :s2 OR u.username LIKE :s3 OR u.email LIKE :s4 OR CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')) LIKE :s5)";
+            }
+
+            $stmt = $this->db->prepare("
+                SELECT u.*, i.institution_name AS institution_name, GROUP_CONCAT(DISTINCT r.role_name) as roles,
+                MAX(CASE WHEN la.is_successful = 1 THEN la.login_time END) AS last_login
+                FROM users u
+                LEFT JOIN user_roles ur ON u.user_id = ur.user_id
+                LEFT JOIN roles r ON ur.role_id = r.role_id
+                LEFT JOIN institutions i on i.institution_id = u.institution_id
+                LEFT JOIN login_activity la ON la.user_id = u.user_id
+                WHERE {$where}
+                GROUP BY u.user_id
+                ORDER BY u.created_at DESC
+                LIMIT :limit OFFSET :offset
+            ");
 
             $stmt->bindValue(':institution_id', $institutionId, PDO::PARAM_INT);
+            if ($search !== '') {
+                $like = '%' . $search . '%';
+                $stmt->bindValue(':s1', $like, PDO::PARAM_STR);
+                $stmt->bindValue(':s2', $like, PDO::PARAM_STR);
+                $stmt->bindValue(':s3', $like, PDO::PARAM_STR);
+                $stmt->bindValue(':s4', $like, PDO::PARAM_STR);
+                $stmt->bindValue(':s5', $like, PDO::PARAM_STR);
+            }
             $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
             $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
             $stmt->execute();
@@ -1038,11 +1063,25 @@ class UserRepository
         }
     }
 
-    public function countByInstitution(int $institutionId): int
+    public function countByInstitution(int $institutionId, string $search = ''): int
     {
         try {
-            $stmt = $this->db->prepare("SELECT COUNT(*) FROM users WHERE institution_id = :institution_id AND deleted_at IS NULL");
-            $stmt->execute(['institution_id' => $institutionId]);
+            $search = trim($search);
+            $where = "institution_id = :institution_id AND deleted_at IS NULL";
+            $params = ['institution_id' => $institutionId];
+
+            if ($search !== '') {
+                $where .= " AND (first_name LIKE :s1 OR last_name LIKE :s2 OR username LIKE :s3 OR email LIKE :s4 OR CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,'')) LIKE :s5)";
+                $like = '%' . $search . '%';
+                $params['s1'] = $like;
+                $params['s2'] = $like;
+                $params['s3'] = $like;
+                $params['s4'] = $like;
+                $params['s5'] = $like;
+            }
+
+            $stmt = $this->db->prepare("SELECT COUNT(*) FROM users WHERE {$where}");
+            $stmt->execute($params);
             return (int) $stmt->fetchColumn();
         } catch (\PDOException $e) {
             error_log("Count Users By Institution Error: " . $e->getMessage());

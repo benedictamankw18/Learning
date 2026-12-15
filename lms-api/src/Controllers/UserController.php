@@ -261,8 +261,10 @@ class UserController
             return;
         }
 
-        $users = $this->userRepo->getByInstitution($institutionId, $page, $limit);
-        $total = $this->userRepo->countByInstitution($institutionId);
+        $search = isset($_GET['search']) ? trim((string) $_GET['search']) : '';
+
+        $users = $this->userRepo->getByInstitution($institutionId, $page, $limit, $search);
+        $total = $this->userRepo->countByInstitution($institutionId, $search);
 
         // Use the paginated helper to emit a consistent shape
         Response::paginated($users, $total, $page, $limit);
