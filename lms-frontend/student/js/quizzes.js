@@ -1423,6 +1423,7 @@
 
       toast('Quiz submitted successfully.', 'success');
       S.take = null;
+      window.__LMS_QUIZ_ATTEMPT_ACTIVE__ = false;
       await refreshQuizAttempts(quiz);
     } catch (error) {
       toast(error?.message || 'Failed to submit quiz.', 'error');
@@ -1500,6 +1501,7 @@
         allowPause: Number(qPayload.allow_pause || 0) === 1,
         perPage: Math.max(1, Math.min(100, toNumber(qPayload.questions_per_page, 1))),
       };
+      window.__LMS_QUIZ_ATTEMPT_ACTIVE__ = true;
 
       // A locked attempt must never resume from a draft written by another
       // attempt: an old currentIndex could strand questions the student has
@@ -1534,6 +1536,7 @@
       // A failed start must not leave a half-built attempt behind, or the
       // beforeunload pause guard would stay armed with no quiz on screen.
       S.take = null;
+      window.__LMS_QUIZ_ATTEMPT_ACTIVE__ = false;
       exitQuizFullscreen();
       toast(error?.message || 'Failed to start quiz.', 'error');
     }
@@ -1662,6 +1665,7 @@
       // Clear the active attempt so the beforeunload pause guard cannot leak
       // into the rest of the session after an allowed pause.
       S.take = null;
+      window.__LMS_QUIZ_ATTEMPT_ACTIVE__ = false;
     });
 
     E.questionNav?.addEventListener('click', async (event) => {
