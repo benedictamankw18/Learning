@@ -6,6 +6,7 @@
   'use strict';
 
   const STATE = {
+    locked: false,
     currentUser: null,
     users: [],
     rooms: [],
@@ -108,6 +109,7 @@
   }
 
   function startPolling() {
+    if (STATE.locked) return;
     stopPolling();
     STATE.pollEnabled = !document.hidden;
     STATE.pollTimerId = window.setInterval(pollTick, 3000);
@@ -118,7 +120,7 @@
 
     STATE.pollInFlight = true;
     try {
-      const roomsResponse = await ChatAPI.getRooms().catch(function () { return null; });
+      const roomsResponse = await ChatAPI.getRooms().catch(function (error) { return { success: false, message: error?.message || '', status: error?.status || 0, _error: true }; });
       const newRooms = extractRooms(roomsResponse);
       const newUnreadCount = Number(roomsResponse?.data?.unread_count ?? roomsResponse?.unread_count ?? 0);
 
@@ -127,7 +129,11 @@
         STATE.rooms = newRooms;
         STATE.unreadCount = newUnreadCount;
 
-        const selectedUuid = String(STATE.selectedRoom?.uuid || '');
+        if (DOM.refreshBtn) DOM.refreshBtn.disabled = false;
+      if (DOM.composeBtn) DOM.composeBtn.disabled = false;
+      if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = false;
+
+      const selectedUuid = String(STATE.selectedRoom?.uuid || '');
         const updatedRoom = STATE.rooms.find(function (room) {
           return String(room?.uuid || '') === selectedUuid;
         }) || null;
@@ -621,9 +627,12 @@
   }
 
   function bindEvents() {
-    DOM.refreshBtn?.addEventListener('click', loadData);
-    DOM.composeBtn?.addEventListener('click', openComposeModal);
-    DOM.composefloatBtn?.addEventListener('click', openComposeModal);
+    if (DOM.refreshBtn) DOM.refreshBtn.disabled = true;
+    if (DOM.composeBtn) DOM.composeBtn.disabled = true;
+    if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = true;
+    DOM.refreshBtn?.addEventListener('click', function(){ if (STATE.locked) return; loadData(); });
+    DOM.composeBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
+    DOM.composefloatBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
     DOM.roomFilter?.addEventListener('change', function (event) {
       STATE.roomFilter = String(event.target.value || 'all');
       renderRooms();
@@ -746,8 +755,26 @@
     });
   }
 
+  function enterLockedState(message) {
+    STATE.locked = true;
+    try { stopPolling(); } catch (e) {}
+    const msg = String(message || 'Messaging is locked by your institution administrator.');
+    const root = document.querySelector('.messages-page-shell') || document.getElementById('admMessagesRoot') || document.getElementById('tchMessagesRoot') || document.getElementById('stdMessagesRoot') || document.getElementById('prtMessagesRoot');
+    if (root) {
+      const logo = (document.querySelector('.sidebar-header img, .sidebar-logo img, .brand-logo img, .school-logo img, img.sidebar-logo') || {}).src || '../assets/img/bgLogo.png';
+      root.innerHTML = '<div style="min-height:60vh;display:flex;align-items:center;justify-content:center;padding:24px;">'
+        + '<div style="max-width:560px;width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:32px 24px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.06);">'
+        + '<img src="' + logo + '" alt="School Logo" style="width:84px;height:84px;object-fit:contain;margin:0 auto 16px;display:block;" onerror="this.src=\'../assets/img/bgLogo.png\'">'
+        + '<div style="width:56px;height:56px;border-radius:50%;background:#fee2e2;color:#dc2626;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;font-size:22px;"><i class="fas fa-lock"></i></div>'
+        + '<h2 style="margin:0 0 8px;font-size:1.35rem;color:#111827;">Messages Locked</h2>'
+        + '<p style="margin:0;color:#6b7280;font-size:.98rem;line-height:1.6;">' + msg.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</p>'
+        + '</div></div>';
+    }
+    showToastIfAvailable(msg, 'warning');
+  }
+
   async function loadData() {
-    if (STATE.loading) return;
+    if (STATE.loading || STATE.locked) return;
     STATE.loading = true;
 
     try {
@@ -756,11 +783,17 @@
         console.warn('Unable to preload users for compose modal:', error);
         return [];
       });
-      const roomsResponse = await ChatAPI.getRooms().catch(function () { return null; });
+      const roomsResponse = await ChatAPI.getRooms().catch(function (error) { return { success: false, message: error?.message || '', status: error?.status || 0, _error: true }; });
 
       STATE.users = [];
       STATE.rooms = extractRooms(roomsResponse);
       STATE.unreadCount = Number(roomsResponse?.data?.unread_count ?? roomsResponse?.unread_count ?? 0);
+
+      const lockedMsg = String(roomsResponse?.message || '');
+      if (roomsResponse?._error && /locked/i.test(lockedMsg)) {
+        enterLockedState(lockedMsg || 'Messaging is locked by your institution administrator.');
+        return;
+      }
 
       const selectedUuid = String(STATE.selectedRoom?.uuid || '');
       const selectedRoom = STATE.rooms.find(function (room) {
@@ -792,7 +825,7 @@
       showToastIfAvailable('Failed to load chats.', 'error');
     } finally {
       STATE.loading = false;
-      startPolling();
+      if (!STATE.locked) startPolling();
     }
   }
 
@@ -2277,13 +2310,9 @@
   }
 
   async function reportGroupToInstitutionAdmins(roomDetails) {
-    const admins = (STATE.users || []).filter(function (user) {
-      if (Number(user?.user_id || 0) === Number(STATE.currentUser?.user_id || 0)) return false;
-      return isAdminLikeUser(user);
-    });
-
-    if (!admins.length) {
-      showToastIfAvailable('No institution admins available to receive this report.', 'info');
+    const roomUuid = String(roomDetails?.uuid || STATE.selectedRoom?.uuid || '').trim();
+    if (!roomUuid) {
+      showToastIfAvailable('Unable to report this group right now.', 'error');
       return;
     }
 
@@ -2295,28 +2324,16 @@
     });
     if (!ok) return;
 
-    const groupName = String(roomDetails?.display_name || roomDetails?.room_name || 'Group chat').trim() || 'Group chat';
-    const reportMessage = 'Group chat report: ' + groupName + ' (ID: ' + String(roomDetails?.room_id || '') + ').';
-    let delivered = 0;
+    const response = await ChatAPI.reportRoom(roomUuid).catch(function (error) {
+      return { success: false, message: error?.message || 'Failed to send group report.' };
+    });
 
-    for (const admin of admins) {
-      const response = await createNotification({
-        user_id: Number(admin?.user_id || 0),
-        title: 'Reported group chat',
-        message: reportMessage,
-        notification_type: 'Chat report',
-        target_role: 'admin',
-      }).catch(function () { return null; });
-
-      if (response?.success) delivered += 1;
-    }
-
-    if (!delivered) {
-      showToastIfAvailable('Failed to send group report.', 'error');
+    if (!response?.success) {
+      showToastIfAvailable(response?.message || 'Failed to send group report.', 'error');
       return;
     }
 
-    showToastIfAvailable('Group report sent to ' + delivered + ' institution admin(s).', 'success');
+    showToastIfAvailable(response?.message || ('Group report sent to ' + Number(response?.data?.delivered || 0) + ' institution admin(s).'), 'success');
   }
 
   async function openSelectionDialog(title, message, rows, allowMultiple, useMemberRole) {
@@ -2569,10 +2586,10 @@
       room_name: groupName,
       category_type: 'custom',
       member_ids: [memberUserId],
-    }).catch(function () { return null; });
+    }).catch(function (error) { return { success:false, message:error?.message||'Failed to create chat.', status:error?.status }; });
 
     if (!response?.success) {
-      showToastIfAvailable(response?.message || 'Failed to create group chat.', 'error');
+      const _gm = response?.message || 'Failed to create group chat.'; if (/locked/i.test(String(_gm))) { enterLockedState(_gm); return; } showToastIfAvailable(_gm, 'error');
       return 'error';
     }
 
@@ -2586,23 +2603,9 @@
   }
 
   async function reportDirectUserToInstitutionAdmins(peerUserId, peerName, room) {
-    const reportedUserId = Number(peerUserId || 0);
-    if (reportedUserId <= 0) {
+    const roomUuid = String(room?.uuid || STATE.selectedRoom?.uuid || '').trim();
+    if (!roomUuid) {
       showToastIfAvailable('Unable to report this user right now.', 'error');
-      return;
-    }
-
-    const currentUserId = Number(STATE.currentUser?.user_id || 0);
-    const institutionId = Number(STATE.currentUser?.institution_id || 0);
-    const admins = (STATE.users || []).filter(function (user) {
-      const candidateId = Number(user?.user_id || 0);
-      if (candidateId <= 0 || candidateId === currentUserId) return false;
-      if (institutionId > 0 && Number(user?.institution_id || 0) !== institutionId) return false;
-      return isAdminLikeUser(user);
-    });
-
-    if (!admins.length) {
-      showToastIfAvailable('No institution admins available to receive this report.', 'info');
       return;
     }
 
@@ -2614,34 +2617,16 @@
     });
     if (!ok) return;
 
-    const reporterName = String(displayName(STATE.currentUser) || 'Admin').trim() || 'Admin';
-    const chatName = String(room?.display_name || room?.room_name || 'Direct chat').trim() || 'Direct chat';
-    const reportMessage = reporterName + ' reported user ' + String(peerName || 'User') + ' from chat "' + chatName + '".';
+    const response = await ChatAPI.reportRoom(roomUuid).catch(function (error) {
+      return { success: false, message: error?.message || 'Failed to send report to institution admins.' };
+    });
 
-    let delivered = 0;
-    for (const admin of admins) {
-      const adminUserId = Number(admin?.user_id || 0);
-      if (adminUserId <= 0) continue;
-
-      const response = await createNotification({
-        user_id: adminUserId,
-        title: 'Reported user in chat',
-        message: reportMessage,
-        notification_type: 'Chat report',
-        target_role: 'admin',
-      }).catch(function () { return null; });
-
-      if (response?.success) {
-        delivered += 1;
-      }
-    }
-
-    if (!delivered) {
-      showToastIfAvailable('Failed to send report to institution admins.', 'error');
+    if (!response?.success) {
+      showToastIfAvailable(response?.message || 'Failed to send report to institution admins.', 'error');
       return;
     }
 
-    showToastIfAvailable('Report sent to ' + delivered + ' institution admin(s).', 'success');
+    showToastIfAvailable(response?.message || ('Report sent to ' + Number(response?.data?.delivered || 0) + ' institution admin(s).'), 'success');
   }
 
   function createNotification(payload) {
@@ -3065,7 +3050,7 @@
       showToastIfAvailable('Group chat created.', 'success');
     } catch (error) {
       console.error('Create chat error:', error);
-      showToastIfAvailable('Failed to create chat.', 'error');
+      const _cm = (error && error.message) ? error.message : 'Failed to create chat.'; if (/locked/i.test(String(_cm))) { enterLockedState(_cm); return; } showToastIfAvailable(_cm, 'error');
     } finally {
       STATE.sending = false;
     }

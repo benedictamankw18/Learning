@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Repositories\MessageRepository;
+use App\Repositories\InstitutionRepository;
 use App\Utils\Response;
 use App\Utils\Validator;
 use App\Utils\UuidHelper;
@@ -10,10 +11,24 @@ use App\Utils\UuidHelper;
 class MessageController
 {
     private $repo;
+    private InstitutionRepository $institutionRepo;
 
     public function __construct()
     {
         $this->repo = new MessageRepository();
+        $this->institutionRepo = new InstitutionRepository();
+    }
+
+    private function ensureMessagingEnabled(array $user): bool
+    {
+        $institutionId = isset($user['institution_id']) ? (int)$user['institution_id'] : 0;
+        if ($institutionId <= 0) return true;
+        $settings = $this->institutionRepo->getSettings($institutionId);
+        if (!empty($settings['messages_locked'])) {
+            Response::error('Messaging is locked by your institution administrator.', 403);
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -22,6 +37,7 @@ class MessageController
      */
     public function getInbox(array $user): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
         $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 20;
 
@@ -45,6 +61,7 @@ class MessageController
      */
     public function getSent(array $user): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $page = isset($_GET['page']) ? (int) $_GET['page'] : 1;
         $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 20;
 
@@ -68,6 +85,7 @@ class MessageController
      */
     public function show(array $user, string $uuid): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $sanitizedUuid = UuidHelper::sanitize($uuid);
         if (!$sanitizedUuid) {
             Response::badRequest('Invalid UUID format');
@@ -105,6 +123,7 @@ class MessageController
      */
     public function send(array $user): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $data = json_decode(file_get_contents('php://input'), true);
 
         $validator = new Validator($data);
@@ -139,6 +158,7 @@ class MessageController
      */
     public function markAsRead(array $user, string $uuid): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $sanitizedUuid = UuidHelper::sanitize($uuid);
         if (!$sanitizedUuid) {
             Response::badRequest('Invalid UUID format');
@@ -175,6 +195,7 @@ class MessageController
      */
     public function delete(array $user, string $uuid): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $sanitizedUuid = UuidHelper::sanitize($uuid);
         if (!$sanitizedUuid) {
             Response::badRequest('Invalid UUID format');
@@ -211,6 +232,7 @@ class MessageController
      */
     public function getUnreadCount(array $user): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $count = $this->repo->getUnreadCount($user['user_id']);
 
         Response::success(['unread_count' => $count]);
@@ -222,6 +244,7 @@ class MessageController
      */
     public function getConversation(array $user, int $userId): void
     {
+        if (!$this->ensureMessagingEnabled($user)) return;
         $messages = $this->repo->getConversation($user['user_id'], $userId);
 
         Response::success(['data' => $messages]);

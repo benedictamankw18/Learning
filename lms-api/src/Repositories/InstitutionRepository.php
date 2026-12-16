@@ -965,6 +965,7 @@ class InstitutionRepository
                 'allow_parent_registration',
                 'allow_student_self_enrollment',
                 'require_email_verification',
+                'messages_locked',
                 'school_email_domain',
                 'default_user_password',
                 'custom_css',
@@ -981,7 +982,8 @@ class InstitutionRepository
             $booleanFields = [
                 'allow_parent_registration',
                 'allow_student_self_enrollment',
-                'require_email_verification'
+                'require_email_verification',
+                'messages_locked'
             ];
 
             foreach ($allowedFields as $field) {
