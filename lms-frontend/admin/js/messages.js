@@ -87,6 +87,97 @@
     retry();
   }
 
+  async function handleModerationDeepLink() {
+    const params = window.__LMS_PAGE_PARAMS__;
+    const roomUuid = params && typeof params.get === 'function' ? String(params.get('moderateRoom') || params.get('room') || '').trim() : '';
+    if (!roomUuid) return;
+    try { params.delete('moderateRoom'); params.delete('room'); } catch (e) {}
+    await openModerationRoom(roomUuid);
+  }
+
+  async function openModerationRoom(roomUuid) {
+    if (!roomUuid) return;
+    const response = await ChatAPI.getRoom(roomUuid).catch(function (error) {
+      return { success: false, message: error?.message || 'Failed to load reported chat.', status: error?.status };
+    });
+    const room = response?.data?.room || response?.room || null;
+    if (!room) {
+      const msg = response?.message || 'Unable to open reported chat.';
+      if (/locked/i.test(String(msg))) { enterLockedState(msg); return; }
+      showToastIfAvailable(msg, 'error');
+      return;
+    }
+
+    const uuid = String(room.uuid || roomUuid);
+    if (!STATE.rooms.find(function (r) { return String(r.uuid || '') === uuid; })) {
+      STATE.rooms.unshift(room);
+    }
+    STATE.selectedRoom = STATE.rooms.find(function (r) { return String(r.uuid || '') === uuid; }) || room;
+    renderRooms();
+    renderThreadHeader(STATE.selectedRoom);
+
+    const msgs = await ChatAPI.getMessages(uuid, { limit: 100 }).catch(function (error) {
+      return { success: false, message: error?.message || '', messages: [] };
+    });
+    if (msgs && msgs.success === false && /locked/i.test(String(msgs.message || ''))) {
+      enterLockedState(msgs.message);
+      return;
+    }
+    STATE.messages = extractMessages(msgs);
+    renderMessages();
+    showModerationBanner(STATE.selectedRoom);
+  }
+
+  function showModerationBanner(room) {
+    if (!DOM.thread || !room) return;
+    const existing = document.getElementById('admChatModerationBanner');
+    if (existing) existing.remove();
+
+    const banner = document.createElement('div');
+    banner.id = 'admChatModerationBanner';
+    banner.style.cssText = 'margin:0 0 12px 0;padding:12px 14px;border:1px solid #fecaca;background:#fff1f2;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;';
+
+    const left = document.createElement('div');
+    left.innerHTML = '<strong style="color:#991b1b;">Reported Chat Moderation</strong>'
+      + '<div style="color:#7f1d1d;font-size:.9rem;">' + esc(String(room.display_name || room.room_name || 'Chat')) + ' • ' + esc(String(room.room_type || 'chat')) + '</div>'
+      + '<div style="color:#7f1d1d;font-size:.85rem;margin-top:4px;">' + (room.is_blocked ? 'This chat is currently blocked. Members cannot send messages.' : 'Review this chat and block/unblock if needed.') + '</div>';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-secondary';
+    btn.textContent = room.is_blocked ? 'Unblock Chat' : 'Block Chat';
+    btn.onclick = async function () {
+      const nextBlocked = !Boolean(room.is_blocked);
+      const ok = await openActionDialog({
+        title: nextBlocked ? 'Block Chat' : 'Unblock Chat',
+        message: nextBlocked ? 'Block this chat? Members will not be able to send messages until it is unblocked.' : 'Unblock this chat?',
+        mode: 'confirm',
+        confirmText: nextBlocked ? 'Block' : 'Unblock',
+      });
+      if (!ok) return;
+      const resp = await ChatAPI.blockRoom(String(room.uuid || ''), { blocked: nextBlocked }).catch(function (error) {
+        return { success: false, message: error?.message || 'Failed to update chat block status.' };
+      });
+      if (!resp?.success) {
+        showToastIfAvailable(resp?.message || 'Failed to update chat block status.', 'error');
+        return;
+      }
+      room.is_blocked = nextBlocked ? 1 : 0;
+      STATE.selectedRoom = room;
+      const idx = STATE.rooms.findIndex(function (r) { return String(r.uuid || '') === String(room.uuid || ''); });
+      if (idx >= 0) STATE.rooms[idx] = Object.assign({}, STATE.rooms[idx], room);
+      showToastIfAvailable(resp?.message || (nextBlocked ? 'Chat blocked.' : 'Chat unblocked.'), 'success');
+      showModerationBanner(room);
+      renderRooms();
+      renderThreadHeader(room);
+    };
+
+    banner.appendChild(left);
+    banner.appendChild(btn);
+    const anchor = DOM.messagesList || DOM.threadBody || DOM.thread;
+    anchor.parentElement?.insertBefore(banner, anchor);
+  }
+
   function initIfVisible() {
     const root = document.getElementById('admMessagesRoot');
     if (!root || root.dataset.bound === '1') return;
@@ -97,7 +188,7 @@
     renderShell();
     cacheDom();
     bindEvents();
-    loadData();
+    loadData().then(function () { handleModerationDeepLink(); }).catch(function () {});
   }
 
   function stopPolling() {
@@ -129,11 +220,7 @@
         STATE.rooms = newRooms;
         STATE.unreadCount = newUnreadCount;
 
-        if (DOM.refreshBtn) DOM.refreshBtn.disabled = false;
-      if (DOM.composeBtn) DOM.composeBtn.disabled = false;
-      if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = false;
-
-      const selectedUuid = String(STATE.selectedRoom?.uuid || '');
+  const selectedUuid = String(STATE.selectedRoom?.uuid || '');
         const updatedRoom = STATE.rooms.find(function (room) {
           return String(room?.uuid || '') === selectedUuid;
         }) || null;
@@ -628,9 +715,6 @@
   }
 
   function bindEvents() {
-    if (DOM.refreshBtn) DOM.refreshBtn.disabled = true;
-    if (DOM.composeBtn) DOM.composeBtn.disabled = true;
-    if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = true;
     DOM.refreshBtn?.addEventListener('click', function(){ if (STATE.locked) return; loadData(); });
     DOM.composeBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
     DOM.composefloatBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
@@ -985,6 +1069,30 @@
     }, 0);
   }
 
+  function applyRoomBlockedState(room) {
+    const blocked = Boolean(room && (room.is_blocked === 1 || room.is_blocked === true || room.is_blocked === '1'));
+    const composer = DOM.composer;
+    if (!composer) return;
+    let notice = composer.querySelector('[data-chat-blocked-notice]');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.setAttribute('data-chat-blocked-notice', '1');
+      notice.style.cssText = 'display:none;padding:12px 14px;border:1px solid #fecaca;background:#fff1f2;color:#991b1b;border-radius:10px;font-size:.92rem;font-weight:600;margin-top:8px;';
+      notice.textContent = 'This chat has been blocked by an administrator.';
+      composer.appendChild(notice);
+    }
+    notice.style.display = blocked ? 'block' : 'none';
+    if (DOM.body) { DOM.body.style.display = blocked ? 'none' : ''; DOM.body.disabled = !!blocked; }
+    if (DOM.sendBtn) { DOM.sendBtn.style.display = blocked ? 'none' : ''; DOM.sendBtn.disabled = !!blocked; }
+    if (DOM.attachBtn) { DOM.attachBtn.style.display = blocked ? 'none' : ''; DOM.attachBtn.disabled = !!blocked; }
+    if (DOM.attachmentSummary) DOM.attachmentSummary.style.display = blocked ? 'none' : '';
+    if (DOM.attachmentPreview) DOM.attachmentPreview.style.display = blocked ? 'none' : '';
+    if (DOM.attachmentInput) DOM.attachmentInput.disabled = !!blocked;
+    if (blocked && typeof clearReplyContext === 'function') { try { clearReplyContext(); } catch(e){} }
+    if (blocked && typeof clearEditContext === 'function') { try { clearEditContext(); } catch(e){} }
+    composer.classList.toggle('is-chat-blocked', blocked);
+  }
+
   function renderThreadHeader(room) {
     if (!DOM.threadHeader || !room) return;
 
@@ -998,6 +1106,7 @@
     }
 
     setButtonsEnabled(true);
+    applyRoomBlockedState(room);
   }
 
   function renderMessages() {
@@ -1787,6 +1896,11 @@
   }
 
   async function sendMessage() {
+    if (STATE.selectedRoom && (STATE.selectedRoom.is_blocked === 1 || STATE.selectedRoom.is_blocked === true || STATE.selectedRoom.is_blocked === '1')) {
+      showToastIfAvailable('This chat has been blocked by an administrator.', 'warning');
+      applyRoomBlockedState(STATE.selectedRoom);
+      return;
+    }
     if (STATE.sending || !STATE.selectedRoom) return;
     const isEditMode = Boolean(STATE.editContext?.messageUuid);
     const body = String(DOM.body?.value || '').trim();
@@ -1832,7 +1946,9 @@
       showToastIfAvailable(isEditMode ? 'Message updated.' : 'Message sent successfully.', 'success');
     } catch (error) {
       console.error('Send message error:', error);
-      showToastIfAvailable(isEditMode ? 'Failed to update message.' : 'Failed to send message.', 'error');
+      const msg = (error && error.message) ? error.message : (isEditMode ? 'Failed to update message.' : 'Failed to send message.');
+      if (/locked/i.test(String(msg))) { enterLockedState(msg); return; }
+      showToastIfAvailable(msg, 'error');
     } finally {
       STATE.sending = false;
       handleLoadMoreButtonClick();

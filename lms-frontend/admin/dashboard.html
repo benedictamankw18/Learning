@@ -629,8 +629,10 @@
 
         // Handle initial load and hash changes
         function handleHashChange() {
-          const hash = window.location.hash.replace("#", "");
-          loadPage(hash || "overview");
+          const raw = window.location.hash.replace("#", "");
+          const [pagePart, queryPart] = raw.split("?");
+          window.__LMS_PAGE_PARAMS__ = new URLSearchParams(queryPart || "");
+          loadPage(pagePart || "overview");
         }
 
         window.addEventListener("hashchange", handleHashChange);

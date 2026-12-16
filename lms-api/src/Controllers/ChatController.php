@@ -186,6 +186,16 @@ class ChatController
         }
 
         $room = $this->repo->findRoomByUuid($roomUuid, (int) $user['user_id']);
+        if (!$room && $this->isAdminUser($user)) {
+            $candidate = $this->repo->findRoomByUuidAny($roomUuid);
+            $roomInstitution = (int) ($candidate['institution_id'] ?? 0);
+            $userInstitution = (int) ($user['institution_id'] ?? 0);
+            $sameInstitution = $roomInstitution > 0 && $userInstitution > 0 && $roomInstitution === $userInstitution;
+            if ($candidate && ($sameInstitution || !empty($user['is_super_admin']))) {
+                $room = $candidate;
+                $room['__moderation_access__'] = true;
+            }
+        }
         if (!$this->requireRoomMember($room)) {
             return;
         }
@@ -387,6 +397,15 @@ class ChatController
         }
 
         $room = $this->repo->findRoomByUuid($roomUuid, (int) $user['user_id']);
+        if (!$room && $this->isAdminUser($user)) {
+            $candidate = $this->repo->findRoomByUuidAny($roomUuid);
+            $roomInstitution = (int) ($candidate['institution_id'] ?? 0);
+            $userInstitution = (int) ($user['institution_id'] ?? 0);
+            $sameInstitution = $roomInstitution > 0 && $userInstitution > 0 && $roomInstitution === $userInstitution;
+            if ($candidate && ($sameInstitution || !empty($user['is_super_admin']))) {
+                $room = $candidate;
+            }
+        }
         if (!$this->requireRoomMember($room)) {
             return;
         }
@@ -827,6 +846,8 @@ class ChatController
         $roomName = trim((string) ($room['display_name'] ?? $room['room_name'] ?? 'Chat'));
         if ($roomName === '') $roomName = 'Chat';
 
+        $roomUuidValue = (string) ($room['uuid'] ?? $roomUuid);
+
         if ($roomType === 'direct') {
             $members = $this->repo->getRoomMembers((int) $room['room_id']);
             $peer = null;
@@ -835,12 +856,14 @@ class ChatController
             }
             $peerName = trim((string) (($peer['first_name'] ?? '') . ' ' . ($peer['last_name'] ?? '')));
             if ($peerName === '') $peerName = (string) ($peer['username'] ?? $peer['email'] ?? 'User');
-            $title = 'Reported user in chat';
-            $message = $reporterName . ' reported user ' . $peerName . ' from chat "' . $roomName . '".';
+            $title = 'Reported user in chat: ' . $peerName;
+            $message = $reporterName . ' reported user ' . $peerName . ' from chat "' . $roomName . '". Room UUID: ' . $roomUuidValue;
         } else {
-            $title = 'Reported group chat';
-            $message = 'Group chat report: ' . $roomName . ' (ID: ' . (string) ((int) ($room['room_id'] ?? 0)) . '). Reported by ' . $reporterName . '.';
+            $title = 'Reported group chat: ' . $roomName;
+            $message = 'Group chat "' . $roomName . '" (ID: ' . (string) ((int) ($room['room_id'] ?? 0)) . ') was reported by ' . $reporterName . '. Room UUID: ' . $roomUuidValue;
         }
+
+        $link = '#messages?moderateRoom=' . rawurlencode($roomUuidValue);
 
         $delivered = 0;
         foreach ($recipients as $admin) {
@@ -853,6 +876,7 @@ class ChatController
                     'title' => $title,
                     'message' => $message,
                     'notification_type' => 'Chat report',
+                    'link' => $link,
                 ]);
                 if ($id > 0) $delivered++;
             } catch (\Throwable $e) {
@@ -868,6 +892,7 @@ class ChatController
         Response::success([
             'message' => 'Report sent to ' . $delivered . ' institution admin(s).',
             'delivered' => $delivered,
+            'room_uuid' => $roomUuidValue,
         ]);
     }
 

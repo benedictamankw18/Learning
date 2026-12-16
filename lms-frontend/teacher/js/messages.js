@@ -129,11 +129,7 @@
         STATE.rooms = newRooms;
         STATE.unreadCount = newUnreadCount;
 
-        if (DOM.refreshBtn) DOM.refreshBtn.disabled = false;
-      if (DOM.composeBtn) DOM.composeBtn.disabled = false;
-      if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = false;
-
-      const selectedUuid = String(STATE.selectedRoom?.uuid || '');
+  const selectedUuid = String(STATE.selectedRoom?.uuid || '');
         const updatedRoom = STATE.rooms.find(function (room) {
           return String(room?.uuid || '') === selectedUuid;
         }) || null;
@@ -628,9 +624,6 @@
   }
 
   function bindEvents() {
-    if (DOM.refreshBtn) DOM.refreshBtn.disabled = true;
-    if (DOM.composeBtn) DOM.composeBtn.disabled = true;
-    if (DOM.composefloatBtn) DOM.composefloatBtn.disabled = true;
     DOM.refreshBtn?.addEventListener('click', function(){ if (STATE.locked) return; loadData(); });
     DOM.composeBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
     DOM.composefloatBtn?.addEventListener('click', function(){ if (STATE.locked) return; openComposeModal(); });
@@ -985,6 +978,30 @@
     }, 0);
   }
 
+  function applyRoomBlockedState(room) {
+    const blocked = Boolean(room && (room.is_blocked === 1 || room.is_blocked === true || room.is_blocked === '1'));
+    const composer = DOM.composer;
+    if (!composer) return;
+    let notice = composer.querySelector('[data-chat-blocked-notice]');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.setAttribute('data-chat-blocked-notice', '1');
+      notice.style.cssText = 'display:none;padding:12px 14px;border:1px solid #fecaca;background:#fff1f2;color:#991b1b;border-radius:10px;font-size:.92rem;font-weight:600;margin-top:8px;';
+      notice.textContent = 'This chat has been blocked by an administrator.';
+      composer.appendChild(notice);
+    }
+    notice.style.display = blocked ? 'block' : 'none';
+    if (DOM.body) { DOM.body.style.display = blocked ? 'none' : ''; DOM.body.disabled = !!blocked; }
+    if (DOM.sendBtn) { DOM.sendBtn.style.display = blocked ? 'none' : ''; DOM.sendBtn.disabled = !!blocked; }
+    if (DOM.attachBtn) { DOM.attachBtn.style.display = blocked ? 'none' : ''; DOM.attachBtn.disabled = !!blocked; }
+    if (DOM.attachmentSummary) DOM.attachmentSummary.style.display = blocked ? 'none' : '';
+    if (DOM.attachmentPreview) DOM.attachmentPreview.style.display = blocked ? 'none' : '';
+    if (DOM.attachmentInput) DOM.attachmentInput.disabled = !!blocked;
+    if (blocked && typeof clearReplyContext === 'function') { try { clearReplyContext(); } catch(e){} }
+    if (blocked && typeof clearEditContext === 'function') { try { clearEditContext(); } catch(e){} }
+    composer.classList.toggle('is-chat-blocked', blocked);
+  }
+
   function renderThreadHeader(room) {
     if (!DOM.threadHeader || !room) return;
 
@@ -998,6 +1015,7 @@
     }
 
     setButtonsEnabled(true);
+    applyRoomBlockedState(room);
   }
 
   function renderMessages() {
@@ -1787,6 +1805,11 @@
   }
 
   async function sendMessage() {
+    if (STATE.selectedRoom && (STATE.selectedRoom.is_blocked === 1 || STATE.selectedRoom.is_blocked === true || STATE.selectedRoom.is_blocked === '1')) {
+      showToastIfAvailable('This chat has been blocked by an administrator.', 'warning');
+      applyRoomBlockedState(STATE.selectedRoom);
+      return;
+    }
     if (STATE.sending || !STATE.selectedRoom) return;
     const isEditMode = Boolean(STATE.editContext?.messageUuid);
     const body = String(DOM.body?.value || '').trim();
@@ -1832,7 +1855,9 @@
       showToastIfAvailable(isEditMode ? 'Message updated.' : 'Message sent successfully.', 'success');
     } catch (error) {
       console.error('Send message error:', error);
-      showToastIfAvailable(isEditMode ? 'Failed to update message.' : 'Failed to send message.', 'error');
+      const msg = (error && error.message) ? error.message : (isEditMode ? 'Failed to update message.' : 'Failed to send message.');
+      if (/locked/i.test(String(msg))) { enterLockedState(msg); return; }
+      showToastIfAvailable(msg, 'error');
     } finally {
       STATE.sending = false;
       handleLoadMoreButtonClick();
