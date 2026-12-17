@@ -187,20 +187,35 @@
 
       modal.innerHTML = ''
         + '<div style="padding:14px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc">'
-        + '<strong style="font-size:1rem;color:#0f172a"><i class="fas fa-file-pdf" style="margin-right:6px;color:#dc2626"></i>Export Timetable PDF</strong>'
+        + '<strong style="font-size:1rem;color:#0f172a"><i class="fas fa-calendar-alt" style="margin-right:6px;color:#2563eb"></i>Export / Print Timetable</strong>'
         + '</div>'
         + '<div style="padding:16px;display:grid;gap:10px">'
+        + '<div style="font-size:.78rem;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:.04em">Grid timetable (classic print)</div>'
+        + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;cursor:pointer">'
+        + '<input type="radio" name="ttExportMode" value="grid_by_class" checked>'
+        + '<span><strong>By Class — Grid</strong><br><small style="color:#64748b">Weekly grid, one page per class. Opens print view (Save as PDF).</small></span>'
+        + '</label>'
         + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer">'
-        + '<input type="radio" name="ttExportMode" value="combined" checked>'
-        + '<span><strong>Combined Long List</strong><br><small style="color:#64748b">One continuous table of all rows.</small></span>'
+        + '<input type="radio" name="ttExportMode" value="grid_by_teacher">'
+        + '<span><strong>By Teacher — Grid</strong><br><small style="color:#64748b">Weekly grid per teacher; shared classes combined.</small></span>'
+        + '</label>'
+        + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer">'
+        + '<input type="radio" name="ttExportMode" value="grid_by_room">'
+        + '<span><strong>By Room — Grid</strong><br><small style="color:#64748b">Weekly grid per room/venue.</small></span>'
+        + '</label>'
+        + '<hr style="border:none;border-top:1px solid #e5e7eb;margin:4px 0">'
+        + '<div style="font-size:.78rem;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:.04em">List (legacy PDF)</div>'
+        + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer">'
+        + '<input type="radio" name="ttExportMode" value="combined">'
+        + '<span><strong>Combined List</strong><br><small style="color:#64748b">One continuous list table.</small></span>'
         + '</label>'
         + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer">'
         + '<input type="radio" name="ttExportMode" value="by_class">'
-        + '<span><strong>Divide by Classes</strong><br><small style="color:#64748b">One PDF with a section per class.</small></span>'
+        + '<span><strong>By Class — List</strong></span>'
         + '</label>'
         + '<label style="display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid #e2e8f0;border-radius:10px;cursor:pointer">'
         + '<input type="radio" name="ttExportMode" value="by_teacher">'
-        + '<span><strong>Divide by Teachers</strong><br><small style="color:#64748b">One PDF with a section per teacher.</small></span>'
+        + '<span><strong>By Teacher — List</strong></span>'
         + '</label>'
         + '</div>'
         + '<div style="padding:12px 16px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px">'
@@ -840,15 +855,30 @@
   function normalizeTime(value) {
     const raw = String(value || '').trim();
     if (!raw) return '';
-    const m = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    // AM/PM
+    const ampm = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AP]M)$/i);
+    if (ampm) {
+      let hh = parseInt(ampm[1], 10);
+      const mm = parseInt(ampm[2], 10);
+      const ss = ampm[3] != null ? parseInt(ampm[3], 10) : null;
+      const ap = String(ampm[4]).toUpperCase();
+      if (ap === 'PM' && hh < 12) hh += 12;
+      if (ap === 'AM' && hh === 12) hh = 0;
+      const HH = String(hh).padStart(2, '0');
+      const MM = String(mm).padStart(2, '0');
+      if (ss != null) return HH + ':' + MM + ':' + String(ss).padStart(2, '0');
+      return HH + ':' + MM;
+    }
+    // 24h with optional seconds / fractional seconds
+    const m = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/);
     if (!m) return raw;
     const hh = String(parseInt(m[1], 10)).padStart(2, '0');
     const mm = String(parseInt(m[2], 10)).padStart(2, '0');
     if (m[3] != null) {
       const ss = String(parseInt(m[3], 10)).padStart(2, '0');
-      return `${hh}:${mm}:${ss}`;
+      return hh + ':' + mm + ':' + ss;
     }
-    return `${hh}:${mm}`;
+    return hh + ':' + mm;
   }
 
   function timeToMinutes(value) {
@@ -1633,7 +1663,657 @@
     renderTable();
   }
 
+
+  // =========================
+  // GRID TIMETABLE (aSc-style)
+  // =========================
+  const TT_GRID_DEFAULTS = {
+    titleTemplate: 'TIMETABLE FOR {academicYear}',
+    schoolName: '',
+    schoolAddress: '',
+    lmsName: 'LMS Timetable',
+    paper: 'A4 landscape',
+    days: [
+      { key: 'Monday', label: 'Mo' },
+      { key: 'Tuesday', label: 'Tu' },
+      { key: 'Wednesday', label: 'We' },
+      { key: 'Thursday', label: 'Th' },
+      { key: 'Friday', label: 'Fr' }
+    ]
+  };
+
+  function ttGridSettings() {
+    const yearText = (document.getElementById('ttAcademicYear')?.selectedOptions?.[0]?.textContent || '').trim();
+    const semText = (document.getElementById('ttSemester')?.selectedOptions?.[0]?.textContent || '').trim();
+    const academicYear = [yearText, semText].filter(Boolean).join(' / ') || new Date().getFullYear();
+    return Object.assign({}, TT_GRID_DEFAULTS, { academicYear });
+  }
+
+  function ttNormDay(v) {
+    const raw = String(v || '').trim().toLowerCase();
+    if (!raw) return '';
+    const map = { monday:'Monday', mon:'Monday', mo:'Monday', '1':'Monday',
+      tuesday:'Tuesday', tue:'Tuesday', tues:'Tuesday', tu:'Tuesday', '2':'Tuesday',
+      wednesday:'Wednesday', wed:'Wednesday', we:'Wednesday', '3':'Wednesday',
+      thursday:'Thursday', thu:'Thursday', thur:'Thursday', thurs:'Thursday', th:'Thursday', '4':'Thursday',
+      friday:'Friday', fri:'Friday', fr:'Friday', '5':'Friday',
+      saturday:'Saturday', sat:'Saturday', sa:'Saturday', '6':'Saturday',
+      sunday:'Sunday', sun:'Sunday', su:'Sunday', '7':'Sunday' };
+    return map[raw] || (raw.charAt(0).toUpperCase() + raw.slice(1));
+  }
+
+  function ttTimeToMin(v) {
+    if (v == null || v === '') return NaN;
+    const s = String(v).trim();
+    const ampm = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([AP]M)$/i);
+    if (ampm) {
+      let h = parseInt(ampm[1], 10);
+      const m = parseInt(ampm[2], 10);
+      const ap = ampm[3] ? (ampm[4] ? ampm[4].toUpperCase() : '') : (ampm[4] ? ampm[4].toUpperCase() : '');
+      // groups: 1=h,2=m,3=ss optional,4=AMPM
+      const ap2 = String(ampm[4] || '').toUpperCase();
+      if (ap2 === 'PM' && h < 12) h += 12;
+      if (ap2 === 'AM' && h === 12) h = 0;
+      return h * 60 + m;
+    }
+    const m24 = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/);
+    if (m24) return parseInt(m24[1], 10) * 60 + parseInt(m24[2], 10);
+    return NaN;
+  }
+
+  function ttMinToLabel(min) {
+    if (!Number.isFinite(min)) return '';
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  function ttEscape(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function ttClassGroup(className) {
+    const s = String(className || '');
+    let m = s.match(/\b(?:SHS|JHS|FORM|GRADE|YEAR|Y)\s*([0-9]+)/i);
+    if (m) return 'F' + m[1];
+    m = s.match(/\b([0-9]+)\s*(?:[A-Z]|$)/);
+    if (m) return 'F' + m[1];
+    return '';
+  }
+
+  function ttShortClass(name) {
+    const s = String(name || '').trim();
+    if (!s) return '-';
+    // common forms: SHS 3 VISUAL ART 1 => 3V1, SHS 3 SCIENCE => 3SC
+    let m = s.match(/\b(?:SHS|JHS|FORM|GRADE|YEAR)\s*([0-9]+)\s+(.+)$/i);
+    if (m) {
+      const n = m[1];
+      const rest = m[2].trim();
+      const words = rest.split(/\s+/).filter(Boolean);
+      if (words.length === 1) {
+        const w = words[0];
+        const code = /^[A-Z0-9]+$/i.test(w) && w.length <= 4 ? w.toUpperCase() : w.slice(0, 2).toUpperCase();
+        return n + code;
+      }
+      const last = words[words.length - 1];
+      if (/^[0-9]+$/.test(last) && words.length > 1) {
+        if (words.length - 1 >= 2) return n + words[0].charAt(0).toUpperCase() + last;
+        const prefix = words.slice(0, -1).map(function(w){ return w.charAt(0).toUpperCase(); }).join('');
+        return n + prefix + last;
+      }
+      const letters = words.map(function (w) {
+        if (/^[0-9]+$/.test(w)) return w;
+        return w.charAt(0).toUpperCase();
+      }).join('');
+      return n + letters;
+    }
+    // fallback: initials + numbers
+    const parts = s.split(/\s+/).filter(Boolean);
+    const initials = parts.map(function (p) { return /[0-9]/.test(p) ? p : p.charAt(0).toUpperCase(); }).join('');
+    return initials.slice(0, 8) || s.slice(0, 8).toUpperCase();
+  }
+
+  function ttShortTeacher(name) {
+    const s = String(name || '').trim();
+    if (!s) return '-';
+    const parts = s.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].toUpperCase();
+    const last = parts[parts.length - 1].toUpperCase();
+    const initials = parts.slice(0, -1).map(function (p) { return p.charAt(0).toUpperCase() + '.'; }).join(' ');
+    return (initials + ' ' + last).trim();
+  }
+
+  function ttShortSubject(name) {
+    const s = String(name || '').trim();
+    if (!s) return '-';
+    if (s.length <= 18) return s.toUpperCase();
+    // keep meaningful short form
+    const parts = s.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return s.slice(0, 18).toUpperCase();
+    const stop = { 'AND':1,'OF':1,'THE':1,'FOR':1,'IN':1,'A':1 };
+    const abbr = parts.filter(function(p){ return !stop[p.toUpperCase()]; }).map(function(p){
+      if (/^[0-9]+$/.test(p)) return p;
+      return p.length <= 4 ? p.toUpperCase() : p.charAt(0).toUpperCase();
+    }).join('');
+    return (abbr || s.slice(0, 18)).toUpperCase();
+  }
+
+  function ttIsBreakPeriod(p) {
+    const type = String(p.type || p.period_type || '').toLowerCase();
+    if (type === 'break' || type === 'recess') return true;
+    if (type === 'lesson' || type === 'period') return false;
+    const label = String(p.label || p.period_label || p.name || '').toLowerCase();
+    return /\b(break|breakfast|lunch|recess|assembly|snack|worship)\b/.test(label);
+  }
+
+  function ttPeriodAppliesTo(p) {
+    const v = p.appliesTo || p.applies_to || p.forms || p.groups;
+    if (Array.isArray(v)) return v.map(function(x){ return String(x).toUpperCase().trim(); }).filter(Boolean);
+    if (typeof v === 'string' && v.trim()) return v.split(/[ ,/|]+/).map(function(x){ return x.toUpperCase().trim(); }).filter(Boolean);
+    return []; // empty = all
+  }
+
+  function ttBuildPeriods(settings, lessons) {
+    const configured = Array.isArray(S.periods) ? S.periods.slice() : [];
+    const days = (settings.days || TT_GRID_DEFAULTS.days).map(function(d){
+      return { key: ttNormDay(d.key || d), label: String(d.label || d.short || ttNormDay(d.key || d)).slice(0,3) };
+    }).filter(function(d){ return d.key; });
+
+    let periods = [];
+    if (configured.length) {
+      periods = configured.map(function(p, idx) {
+        const start = normalizeTime(p.start_time || p.start || '');
+        const end = normalizeTime(p.end_time || p.end || '');
+        return {
+          id: String(p.id || ('P' + (idx+1))),
+          label: String(p.label || p.period_label || p.name || ('Period ' + (idx+1))),
+          start: start,
+          end: end,
+          startMin: ttTimeToMin(start),
+          endMin: ttTimeToMin(end),
+          isBreak: ttIsBreakPeriod(p),
+          appliesTo: ttPeriodAppliesTo(p),
+          _idx: idx
+        };
+      }).filter(function(p){ return p.start && p.end && Number.isFinite(p.startMin) && Number.isFinite(p.endMin) && p.endMin > p.startMin; });
+      periods.sort(function(a,b){ return a.startMin - b.startMin || a.endMin - b.endMin || a._idx - b._idx; });
+    }
+
+    // Auto mode if no usable periods
+    if (!periods.length) {
+      const uniq = new Map();
+      lessons.forEach(function(l){
+        const st = normalizeTime(l.start_time || l.start || '');
+        const en = normalizeTime(l.end_time || l.end || '');
+        const sm = ttTimeToMin(st), em = ttTimeToMin(en);
+        if (!st || !en || !Number.isFinite(sm) || !Number.isFinite(em) || em <= sm) return;
+        const key = st + '|' + en;
+        if (!uniq.has(key)) uniq.set(key, { start: st, end: en, startMin: sm, endMin: em });
+      });
+      const auto = Array.from(uniq.values()).sort(function(a,b){ return a.startMin - b.startMin || a.endMin - b.endMin; });
+      periods = auto.map(function(p, idx){
+        return { id:'A'+(idx+1), label:String(idx+1), start:p.start, end:p.end, startMin:p.startMin, endMin:p.endMin, isBreak:false, appliesTo:[], _idx:idx };
+      });
+    }
+
+    // Absolute fallback: never render with zero period columns.
+    if (!periods.length) {
+      const validStarts = [];
+      const validEnds = [];
+      lessons.forEach(function(l){
+        const sm = ttTimeToMin(normalizeTime(l.start_time || l.start || ''));
+        const em = ttTimeToMin(normalizeTime(l.end_time || l.end || ''));
+        if (Number.isFinite(sm)) validStarts.push(sm);
+        if (Number.isFinite(em)) validEnds.push(em);
+      });
+      if (validStarts.length && validEnds.length) {
+        const minS = Math.min.apply(null, validStarts);
+        const maxE = Math.max.apply(null, validEnds);
+        if (Number.isFinite(minS) && Number.isFinite(maxE) && maxE > minS) {
+          periods = [{ id:'A1', label:'1', start:ttMinToLabel(minS), end:ttMinToLabel(maxE), startMin:minS, endMin:maxE, isBreak:false, appliesTo:[], _idx:0 }];
+        }
+      }
+    }
+
+    return { days: days, periods: periods, auto: configured.length === 0 || !configured.length };
+  }
+
+  function ttLessonMatchesPeriod(lesson, period) {
+    const ls = ttTimeToMin(lesson.start_time);
+    const le = ttTimeToMin(lesson.end_time);
+    if (!Number.isFinite(ls) || !Number.isFinite(le) || !Number.isFinite(period.startMin) || !Number.isFinite(period.endMin)) return false;
+    // lesson covers this period (allow 1 min tolerance)
+    return ls <= period.startMin + 1 && le >= period.endMin - 1;
+  }
+
+  function ttColumnApplies(period, group) {
+    if (period.isBreak) return true;
+    if (!period.appliesTo || !period.appliesTo.length) return true;
+    if (!group) return true;
+    const g = String(group).toUpperCase();
+    return period.appliesTo.some(function(a){ return String(a).toUpperCase() === g; });
+  }
+
+  function ttOwnerKey(lesson, view) {
+    if (view === 'teacher') return 't:' + String(lesson.teacher_id || lesson.teacher_name || 'unassigned');
+    if (view === 'room') return 'r:' + String(lesson.room_name || 'No room');
+    return 'c:' + String(lesson.class_id || lesson.class_name || 'unassigned');
+  }
+
+  function ttOwnerTitle(lesson, view) {
+    if (view === 'teacher') return String(lesson.teacher_name || 'Unassigned Teacher').toUpperCase();
+    if (view === 'room') return String(lesson.room_name || 'No Room').toUpperCase();
+    return String(lesson.class_name || getClassName(lesson.class_id) || 'Unassigned Class').toUpperCase();
+  }
+
+  function ttCellMainLabel(lesson, view) {
+    if (view === 'teacher') return ttShortClass(lesson.class_name || getClassName(lesson.class_id));
+    if (view === 'room') return ttShortClass(lesson.class_name || getClassName(lesson.class_id));
+    return ttShortTeacher(lesson.teacher_name);
+  }
+
+  function ttCellTopLabel(lesson) { return ttShortSubject(lesson.subject_name || lesson.subject || ''); }
+  function ttCellBottomLabel(lesson, view) {
+    if (view === 'room') return ttShortTeacher(lesson.teacher_name);
+    return String(lesson.room_name || '').trim();
+  }
+
+  function ttCombineKey(lesson, view) {
+    // combine classes sharing same teacher+subject+time in teacher/room view? spec says teacher view combines same teacher,subject,day,time
+    if (view === 'teacher') {
+      return [ttNormDay(lesson.day_of_week), normalizeTime(lesson.start_time), normalizeTime(lesson.end_time), String(lesson.subject_name||''), String(lesson.room_name||'')].join('|');
+    }
+    return null;
+  }
+
+  function buildTimetableGrid(lessons, settings, view) {
+    const built = ttBuildPeriods(settings, lessons);
+    const days = built.days;
+    const periods = built.periods;
+    const unplaced = [];
+    const owners = new Map();
+
+    // normalize and group by owner
+    lessons.forEach(function(raw){
+      const lesson = Object.assign({}, raw);
+      lesson.day_of_week = ttNormDay(raw.day_of_week || raw.day);
+      lesson.start_time = normalizeTime(raw.start_time || raw.start || '');
+      lesson.end_time = normalizeTime(raw.end_time || raw.end || '');
+      lesson.class_name = raw.class_name || getClassName(raw.class_id);
+      lesson.teacher_name = raw.teacher_name || getTeacherName(raw.teacher_id);
+      lesson.subject_name = raw.subject_name || raw.subject || '';
+      lesson.room_name = raw.room_name || raw.room || raw.venue || '';
+
+      const ownerKey = ttOwnerKey(lesson, view);
+      if (!owners.has(ownerKey)) {
+        owners.set(ownerKey, { key: ownerKey, title: ttOwnerTitle(lesson, view), lessons: [], sample: lesson });
+      }
+      owners.get(ownerKey).lessons.push(lesson);
+    });
+
+    // build grid per owner
+    const models = [];
+    owners.forEach(function(owner){
+      const groups = {};
+      owner.lessons.forEach(function(l){ const g = ttClassGroup(l.class_name); if (g) groups[g] = true; });
+      const groupList = Object.keys(groups);
+      const group = groupList.length === 1 ? groupList[0] : '';
+      // Show all configured/auto period columns. Do NOT filter by form/group (SHS3 can have F1-time lessons).
+      const cols = periods.map(function(p, idx){
+        return Object.assign({}, p, { _pidx: idx, visible: true });
+      });
+
+      // create empty cell matrix
+      const rows = days.map(function(day){
+        return { day: day, cells: cols.map(function(){ return { items: [], covered: false, colspan: 1, rowspan: 1, isBreak: false }; }) };
+      });
+
+      // mark break columns
+      rows.forEach(function(row){
+        row.cells.forEach(function(cell, ci){ cell.isBreak = !!cols[ci].isBreak; });
+      });
+
+      // place lessons
+      owner.lessons.forEach(function(lesson){
+        const dayIndex = days.findIndex(function(d){ return d.key === lesson.day_of_week; });
+        if (dayIndex < 0) { unplaced.push(Object.assign({ reason:'Unknown day' }, lesson)); return; }
+        const ls = ttTimeToMin(lesson.start_time);
+        const le = ttTimeToMin(lesson.end_time);
+        if (!Number.isFinite(ls) || !Number.isFinite(le)) { unplaced.push(Object.assign({ reason:'Invalid time' }, lesson)); return; }
+
+        // find matching lesson columns (non-break)
+        const lessonGroup = ttClassGroup(lesson.class_name);
+        function colMatchScore(col) {
+          if (!col.appliesTo || !col.appliesTo.length) return 2; // generic
+          if (!lessonGroup) return 1;
+          return col.appliesTo.map(function(a){return String(a).toUpperCase();}).indexOf(lessonGroup.toUpperCase()) >= 0 ? 3 : 0;
+        }
+        const matched = [];
+        cols.forEach(function(col, ci){
+          if (col.isBreak) return;
+          if (ttLessonMatchesPeriod(lesson, col)) matched.push(ci);
+        });
+        // if multiple columns match same time window (e.g. F1 and F2&3 variants), prefer group-specific
+        if (matched.length > 1) {
+          const hasSpecific = matched.some(function(ci){ return colMatchScore(cols[ci]) === 3; });
+          if (hasSpecific) {
+            const filtered = matched.filter(function(ci){ const sc = colMatchScore(cols[ci]); return sc === 3 || sc === 2; });
+            if (filtered.length) { matched.length = 0; filtered.forEach(function(x){ matched.push(x); }); }
+          }
+        }
+        if (!matched.length) {
+          // fallback: overlap by any amount > 0
+          cols.forEach(function(col, ci){
+            if (col.isBreak) return;
+            const overlapMin = Math.max(0, Math.min(le, col.endMin) - Math.max(ls, col.startMin));
+            if (overlapMin > 0 && colMatchScore(col) > 0) matched.push(ci);
+          });
+          if (!matched.length) {
+            cols.forEach(function(col, ci){
+              if (col.isBreak) return;
+              const overlapMin = Math.max(0, Math.min(le, col.endMin) - Math.max(ls, col.startMin));
+              if (overlapMin > 0) matched.push(ci);
+            });
+          }
+        }
+        if (!matched.length) { unplaced.push(Object.assign({ reason:'No matching period' }, lesson)); return; }
+
+        // split into contiguous segments separated by break columns or gaps
+        const segments = [];
+        let seg = [matched[0]];
+        for (let i=1;i<matched.length;i++){
+          const prev = matched[i-1];
+          const cur = matched[i];
+          let crossesBreak = false;
+          for (let k=prev+1;k<cur;k++){ if (cols[k].isBreak) { crossesBreak = true; break; } }
+          if (crossesBreak || cur !== prev+1) { segments.push(seg); seg = [cur]; }
+          else seg.push(cur);
+        }
+        segments.push(seg);
+
+        segments.forEach(function(indices){
+          const cell = rows[dayIndex].cells[indices[0]];
+          cell.items.push(lesson);
+          cell._span = indices.length;
+          // mark others as covered by this placement for this lesson segment
+          for (let j=1;j<indices.length;j++) {
+            rows[dayIndex].cells[indices[j]].coveredBy = rows[dayIndex].cells[indices[j]].coveredBy || [];
+            rows[dayIndex].cells[indices[j]].coveredBy.push({ from: indices[0], lesson: lesson });
+            rows[dayIndex].cells[indices[j]].covered = true;
+          }
+        });
+      });
+
+      // merge pass: set colspan for cells that start a contiguous same-items segment? No, we placed per lesson.
+      // Instead compute colspan per cell based on contiguous coveredBy references to same origin and no intervening break.
+      rows.forEach(function(row){
+        for (let ci=0; ci<row.cells.length; ci++) {
+          const cell = row.cells[ci];
+          if (cell.covered || cell.isBreak) continue;
+          if (!cell.items.length) continue;
+          // determine colspan: count consecutive covered cells immediately after that are coveredBy this ci and not breaks
+          let span = 1;
+          for (let k=ci+1;k<row.cells.length;k++){
+            const next = row.cells[k];
+            if (next.isBreak) break;
+            const coveredByThis = Array.isArray(next.coveredBy) && next.coveredBy.some(function(x){ return x.from === ci; });
+            if (coveredByThis) { span++; next._hidden = true; } else break;
+          }
+          cell.colspan = span;
+        }
+      });
+
+      // break rowspan
+      const breakRowspan = rows.length;
+      rows.forEach(function(row, ri){
+        row.cells.forEach(function(cell, ci){
+          if (!cols[ci].isBreak) return;
+          if (ri === 0) { cell.rowspan = breakRowspan; cell._breakRender = true; }
+          else { cell._hidden = true; }
+        });
+      });
+
+      // combine/format items per visible cell
+      rows.forEach(function(row){
+        row.cells.forEach(function(cell){
+          if (cell._hidden || cell.isBreak) return;
+          if (!cell.items.length) return;
+          // combine same teacher+subject+room+time in teacher view by class
+          const grouped = [];
+          cell.items.forEach(function(lesson){
+            const key = (view === 'teacher')
+              ? ['T', lesson.teacher_id, lesson.subject_name, lesson.start_time, lesson.end_time, lesson.room_name].join('|')
+              : (view === 'room')
+                ? ['R', lesson.room_name, lesson.subject_name, lesson.start_time, lesson.end_time, lesson.teacher_id].join('|')
+                : ['C', lesson.class_id, lesson.subject_name, lesson.start_time, lesson.end_time, lesson.teacher_id].join('|');
+            let g = grouped.find(function(x){ return x.key === key; });
+            if (!g) { g = { key:key, items:[] }; grouped.push(g); }
+            g.items.push(lesson);
+          });
+          cell.groups = grouped;
+          // clash if multiple groups land in same cell
+          cell.clash = grouped.length > 1;
+        });
+      });
+
+      // collect clashes for this owner
+      const clashes = [];
+      rows.forEach(function(row){
+        row.cells.forEach(function(cell, ci){
+          if (cell._hidden || cell.isBreak || !cell.clash || !cell.groups) return;
+          const col = cols[ci];
+          const labels = [];
+          cell.groups.forEach(function(g){
+            g.items.forEach(function(it){
+              labels.push((it.subject_name || 'Lesson') + ' (' + (it.day_of_week||'?') + ' ' + (it.start_time||'?') + '-' + (it.end_time||'?') + ', ' + (it.teacher_name||'') + ')');
+            });
+          });
+          clashes.push({
+            day: row.day.key,
+            period: col ? (col.label + ' ' + col.start + '-' + col.end) : '',
+            labels: labels
+          });
+        });
+      });
+
+      models.push({
+        ownerKey: owner.key,
+        title: owner.title,
+        view: view,
+        group: group,
+        days: days,
+        cols: cols,
+        rows: rows,
+        clashes: clashes
+      });
+    });
+
+    // stable sort by title
+    models.sort(function(a,b){ return a.title.localeCompare(b.title); });
+
+    return { settings: settings, view: view, models: models, unplaced: unplaced, auto: built.auto };
+  }
+
+  function ttRenderGridHtml(gridModel, settings) {
+    const view = gridModel.view;
+    const title = String(settings.titleTemplate || TT_GRID_DEFAULTS.titleTemplate).replace('{academicYear}', settings.academicYear || '');
+    const generated = new Date().toLocaleString();
+    const schoolLine = [settings.schoolName, settings.schoolAddress].filter(Boolean).join(', ');
+
+    function renderOwner(model) {
+      const colCount = model.cols.length + 1;
+      let html = '';
+      html += '<section class="tt-page">';
+      html += '<div class="tt-school">' + ttEscape(schoolLine || '') + '</div>';
+      html += '<div class="tt-title">' + ttEscape(title) + '</div>';
+      html += '<div class="tt-owner">' + ttEscape(model.title) + '</div>';
+      html += '<table class="tt-grid" aria-label="Timetable">';
+      html += '<thead><tr>';
+      html += '<th class="tt-day-head"></th>';
+      model.cols.forEach(function(col){
+        const cls = col.isBreak ? 'tt-period-head tt-break-head' : 'tt-period-head';
+        const label = col.isBreak ? ttEscape(col.label) : ttEscape(col.label);
+        const time = ttEscape(col.start + ' - ' + col.end);
+        html += '<th class="' + cls + '"><div class="tt-ph-label">' + label + '</div><div class="tt-ph-time">' + time + '</div></th>';
+      });
+      html += '</tr></thead>';
+      html += '<tbody>';
+      model.rows.forEach(function(row){
+        html += '<tr>';
+        html += '<th class="tt-day">' + ttEscape(row.day.label) + '</th>';
+        row.cells.forEach(function(cell, ci){
+          if (cell._hidden) return;
+          const col = model.cols[ci];
+          if (col.isBreak) {
+            html += '<td class="tt-break" rowspan="' + (cell.rowspan || model.rows.length) + '"></td>';
+            return;
+          }
+          const classes = ['tt-cell'];
+          if (cell.clash) classes.push('tt-clash');
+          if (!cell.items || !cell.items.length) classes.push('tt-empty-cell');
+          const colspan = cell.colspan > 1 ? ' colspan="' + cell.colspan + '"' : '';
+          html += '<td class="' + classes.join(' ') + '"' + colspan + '>';
+          if (cell.groups && cell.groups.length) {
+            cell.groups.forEach(function(g, gi){
+              if (gi > 0) html += '<div class="tt-clash-sep"></div>';
+              const first = g.items[0];
+              const top = ttCellTopLabel(first);
+              const bottom = ttCellBottomLabel(first, view);
+              let main = '';
+              if (view === 'teacher') {
+                // combine class codes
+                const codes = [];
+                g.items.forEach(function(it){ const c = ttShortClass(it.class_name || getClassName(it.class_id)); if (codes.indexOf(c) < 0) codes.push(c); });
+                main = codes.map(function(c){ return ttEscape(c); }).join('/<br>');
+              } else if (view === 'room') {
+                const codes = [];
+                g.items.forEach(function(it){ const c = ttShortClass(it.class_name || getClassName(it.class_id)); if (codes.indexOf(c) < 0) codes.push(c); });
+                main = codes.map(function(c){ return ttEscape(c); }).join('/<br>');
+              } else {
+                main = ttEscape(ttCellMainLabel(first, view));
+              }
+              const full = [first.subject_name||'', (view==='teacher' ? (g.items.map(function(it){return it.class_name||'';}).filter(Boolean).join(' / ')) : (first.teacher_name||'')), first.room_name||'', (first.day_of_week||'') + ' ' + (first.start_time||'') + '-' + (first.end_time||'')].filter(Boolean).join(' | ');
+              html += '<div class="tt-lesson" title="' + ttEscape(full) + '">';
+              html += '<div class="tt-top">' + ttEscape(top) + '</div>';
+              html += '<div class="tt-main">' + main + '</div>';
+              html += '<div class="tt-bottom">' + ttEscape(bottom) + '</div>';
+              html += '</div>';
+            });
+          }
+          html += '</td>';
+        });
+        html += '</tr>';
+      });
+      html += '</tbody></table>';
+
+      if (model.clashes && model.clashes.length) {
+        html += '<div class="tt-unplaced" style="border-color:#dc2626;color:#991b1b"><strong>Clashes:</strong> ';
+        html += model.clashes.map(function(c){
+          return ttEscape((c.day || '?') + ' ' + (c.period || '') + ' — ' + (c.labels || []).join(' ↔ '));
+        }).join('; ');
+        html += '</div>';
+      }
+
+      if (gridModel.unplaced && gridModel.unplaced.length) {
+        // only show unplaced that belong to this owner
+        const ownerUnplaced = gridModel.unplaced.filter(function(u){ return ttOwnerKey(u, view) === model.ownerKey; });
+        if (ownerUnplaced.length) {
+          html += '<div class="tt-unplaced"><strong>Unplaced lessons:</strong> ';
+          html += ownerUnplaced.map(function(u){
+            return ttEscape((u.subject_name||'Lesson') + ' (' + (u.day_of_week||'?') + ' ' + (u.start_time||'?') + '-' + (u.end_time||'?') + (u.reason? ', '+u.reason : '') + ')');
+          }).join('; ');
+          html += '</div>';
+        }
+      }
+
+      html += '<div class="tt-footer"><span>Timetable generated: ' + ttEscape(generated) + '</span><span>' + ttEscape(settings.lmsName || 'LMS') + '</span></div>';
+      html += '</section>';
+      return html;
+    }
+
+    const body = gridModel.models.length
+      ? gridModel.models.map(renderOwner).join('\n')
+      : '<div style="padding:40px;font-family:Arial,sans-serif;color:#555">No timetable data found for the selected filters.</div>';
+
+    return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<title>' + ttEscape(title) + '</title>'
+      + '<style>'
+      + '@page{size:A4 landscape;margin:10mm;}'
+      + 'html,body{margin:0;padding:0;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
+      + '.tt-page{page-break-after:always;break-after:page;padding:6mm 4mm 2mm 4mm;box-sizing:border-box;}'
+      + '.tt-page:last-child{page-break-after:auto;break-after:auto;}'
+      + '.tt-school{font-size:11px;font-weight:700;text-align:left;margin:0 0 2px 0;min-height:14px;}'
+      + '.tt-title{text-align:center;font-size:18px;font-weight:700;margin:2px 0 4px 0;letter-spacing:.2px;}'
+      + '.tt-owner{text-align:center;font-size:48px;font-weight:700;line-height:1.05;margin:0 0 8px 0;text-transform:uppercase;}'
+      + '.tt-grid{width:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #000;}'
+      + '.tt-grid th,.tt-grid td{border:1px solid #000;padding:0;vertical-align:middle;}'
+      + '.tt-day-head{width:90px;min-width:90px;border-right:2px solid #000 !important;border-bottom:2px solid #000 !important;}'
+      + '.tt-period-head{height:54px;text-align:center;vertical-align:middle;border-bottom:2px solid #000 !important;padding:2px 2px;}'
+      + '.tt-ph-label{font-size:11px;font-weight:700;line-height:1.2;}'
+      + '.tt-ph-time{font-size:10px;line-height:1.2;margin-top:2px;white-space:nowrap;}'
+      + '.tt-day{width:90px;min-width:90px;text-align:center;font-size:44px;font-weight:400;border-right:2px solid #000 !important;padding:6px 0;}'
+      + '.tt-cell{height:140px;vertical-align:middle;position:relative;padding:0;}'
+      + '.tt-empty-cell{height:140px;}'
+      + '.tt-break{width:34px;min-width:34px;max-width:34px;padding:0;background:#fff;}'
+      + '.tt-break-head{width:34px;min-width:34px;max-width:34px;}'
+      + '.tt-lesson{position:relative;height:140px;padding:6px 8px 6px 8px;box-sizing:border-box;}'
+      + '.tt-top{position:absolute;top:6px;left:8px;right:8px;font-size:11px;font-weight:700;text-transform:uppercase;text-align:left;line-height:1.2;}'
+      + '.tt-main{position:absolute;top:50%;left:6px;right:6px;transform:translateY(-50%);text-align:center;font-size:30px;line-height:1.1;font-weight:400;word-break:break-word;}'
+      + '.tt-bottom{position:absolute;bottom:6px;right:8px;left:8px;font-size:10px;text-align:right;line-height:1.2;}'
+      + '.tt-clash{outline:3px solid #dc2626;outline-offset:-3px;background:#fff;}'
+      + '.tt-clash-sep{border-top:1px dashed #dc2626;margin:2px 6px;}'
+      + '.tt-unplaced{margin-top:8px;font-size:10px;color:#333;border:1px solid #999;padding:4px 6px;}'
+      + '.tt-footer{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:10px;color:#000;}'
+      + '.tt-toolbar{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid #dbe3ef;padding:10px 14px;display:flex;gap:8px;align-items:center;justify-content:space-between;font-family:Arial,sans-serif;z-index:5;}'
+      + '.tt-toolbar .btn{border:1px solid #94a3b8;background:#fff;color:#0f172a;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;}'
+      + '.tt-toolbar .btn.primary{background:#2563eb;color:#fff;border-color:#2563eb;}'
+      + '@media print{.tt-toolbar{display:none !important}.tt-page{padding:0}}'
+      + '@media (max-width:900px){.tt-owner{font-size:28px}.tt-day{font-size:28px}.tt-main{font-size:20px}.tt-cell,.tt-lesson,.tt-empty-cell{height:100px}}'
+      + '</style></head><body>'
+      + '<div class="tt-toolbar"><div><strong>Timetable Grid Preview</strong> <span style="color:#64748b;font-size:12px">Use Print / Save as PDF for the final timetable.</span></div><div style="display:flex;gap:8px"><button class="btn" onclick="window.close()">Close</button><button class="btn primary" onclick="window.print()">Print / Save PDF</button></div></div>'
+      + body
+      + '</body></html>';
+  }
+
+  function openTimetableGridPrint(gridModel, settings) {
+    const html = ttRenderGridHtml(gridModel, settings);
+    const w = window.open('', '_blank');
+    if (!w) {
+      toast('Popup blocked. Allow popups to print the timetable grid.', 'error');
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    // auto print after render
+    setTimeout(function(){ try { w.print(); } catch (_) {} }, 500);
+  }
+
   function exportPdf(mode) {
+    const exportMode = mode || 'grid_by_class';
+    const rows = S.filtered.slice().sort(sortByDayThenTime);
+    if (!rows.length) {
+      toast('No timetable rows to export for current filters.', 'warning');
+      return;
+    }
+
+    // Grid timetable (classic aSc-style) modes -> print window with real HTML table (colspan/rowspan)
+    if (exportMode === 'grid_by_class' || exportMode === 'grid_by_teacher' || exportMode === 'grid_by_room') {
+      const view = exportMode === 'grid_by_teacher' ? 'teacher' : (exportMode === 'grid_by_room' ? 'room' : 'class');
+      const settings = ttGridSettings();
+      const gridModel = buildTimetableGrid(rows, settings, view);
+      if (!gridModel.models.length) {
+        toast('No timetable groups found to render.', 'warning');
+        return;
+      }
+      openTimetableGridPrint(gridModel, settings);
+      return;
+    }
+
+    // Legacy list PDF modes (jsPDF)
     if (typeof jsPDF === 'undefined' && typeof window.jspdf !== 'undefined' && window.jspdf.jsPDF) {
       window.jsPDF = window.jspdf.jsPDF;
     }
@@ -1642,13 +2322,6 @@
       return;
     }
 
-    const rows = S.filtered.slice().sort(sortByDayThenTime);
-    if (!rows.length) {
-      toast('No timetable rows to export for current filters.', 'warning');
-      return;
-    }
-
-    const exportMode = mode || 'combined';
     const doc = new jsPDF({ orientation: 'landscape' });
 
     const titleMap = {
