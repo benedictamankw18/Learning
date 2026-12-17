@@ -762,6 +762,82 @@ class ChatRepository
         }
     }
 
+    public function setRoomBlocked(int $roomId, bool $blocked, int $adminUserId, ?string $reason = null): bool
+    {
+        try {
+            $stmt = $this->db->prepare("
+                UPDATE chat_rooms
+                SET is_blocked = :is_blocked,
+                    blocked_at = CASE WHEN :is_blocked2 = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+                    blocked_by = CASE WHEN :is_blocked3 = 1 THEN :blocked_by ELSE NULL END,
+                    block_reason = CASE WHEN :is_blocked4 = 1 THEN :block_reason ELSE NULL END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE room_id = :room_id
+            ");
+            $stmt->bindValue(':is_blocked', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':is_blocked2', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':is_blocked3', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':is_blocked4', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':blocked_by', $adminUserId, PDO::PARAM_INT);
+            $stmt->bindValue(':block_reason', $reason !== null && $reason !== '' ? $reason : null, $reason !== null && $reason !== '' ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':room_id', $roomId, PDO::PARAM_INT);
+            return $stmt->execute();
+        } catch (\PDOException $e) {
+            error_log('ChatRepository::setRoomBlocked error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function setMessageBlocked(int $messageId, bool $blocked, int $adminUserId): bool
+    {
+        try {
+            $stmt = $this->db->prepare("
+                UPDATE chat_messages
+                SET is_blocked = :is_blocked,
+                    blocked_at = CASE WHEN :is_blocked2 = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+                    blocked_by = CASE WHEN :is_blocked3 = 1 THEN :blocked_by ELSE NULL END
+                WHERE chat_message_id = :message_id
+            ");
+            $stmt->bindValue(':is_blocked', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':is_blocked2', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':is_blocked3', $blocked ? 1 : 0, PDO::PARAM_INT);
+            $stmt->bindValue(':blocked_by', $adminUserId, PDO::PARAM_INT);
+            $stmt->bindValue(':message_id', $messageId, PDO::PARAM_INT);
+            return $stmt->execute();
+        } catch (\PDOException $e) {
+            error_log('ChatRepository::setMessageBlocked error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function findRoomByIdPublic(int $roomId): ?array
+    {
+        try {
+            $stmt = $this->db->prepare("SELECT * FROM chat_rooms WHERE room_id = :room_id LIMIT 1");
+            $stmt->bindValue(':room_id', $roomId, PDO::PARAM_INT);
+            $stmt->execute();
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $row ?: null;
+        } catch (\PDOException $e) {
+            error_log('ChatRepository::findRoomByIdPublic error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    public function findRoomByUuidAny(string $uuid): ?array
+    {
+        try {
+            $stmt = $this->db->prepare("SELECT * FROM chat_rooms WHERE uuid = :uuid AND is_active = 1 LIMIT 1");
+            $stmt->bindValue(':uuid', $uuid);
+            $stmt->execute();
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $row ?: null;
+        } catch (\PDOException $e) {
+            error_log('ChatRepository::findRoomByUuidAny error: ' . $e->getMessage());
+            return null;
+        }
+    }
+
     private function sortPair(int $a, int $b): array
     {
         return $a < $b ? [$a, $b] : [$b, $a];

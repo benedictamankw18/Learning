@@ -810,6 +810,9 @@ const ChatAPI = {
     markAsRead: (uuid) => API.put(API_ENDPOINTS.CHAT_MESSAGE_MARK_READ(uuid)),
     deleteMessage: (uuid) => API.delete(API_ENDPOINTS.CHAT_MESSAGE_DELETE(uuid)),
     getUnreadMessages: (params) => API.get('/api/chat/unread-messages', params),
+    reportRoom: (uuid, data) => API.post(`/api/chat/rooms/${uuid}/report`, data || {}),
+    blockRoom: (uuid, data) => API.put(`/api/chat/rooms/${uuid}/block`, data || {}),
+    blockMessage: (uuid, data) => API.put(`/api/chat/messages/${uuid}/block`, data || {}),
 };
 
 /**

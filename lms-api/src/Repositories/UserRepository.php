@@ -1090,6 +1090,32 @@ class UserRepository
     }
 
     /**
+     * Get admin users for an institution (used for in-app reports/escalations).
+     */
+    public function getInstitutionAdmins(int $institutionId): array
+    {
+        try {
+            $stmt = $this->db->prepare("
+                SELECT DISTINCT u.user_id, u.uuid, u.institution_id, u.first_name, u.last_name, u.email, u.username
+                FROM users u
+                INNER JOIN user_roles ur ON ur.user_id = u.user_id
+                INNER JOIN roles r ON r.role_id = ur.role_id
+                WHERE u.institution_id = :institution_id
+                  AND u.deleted_at IS NULL
+                  AND u.is_active = 1
+                  AND LOWER(r.role_name) IN ('admin', 'super_admin')
+                ORDER BY u.user_id ASC
+            ");
+            $stmt->bindValue(':institution_id', $institutionId, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (\PDOException $e) {
+            error_log("Get Institution Admins Error: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Count inactive (pending activation) users for an institution.
      * These are accounts with is_active = 0 that have not been soft-deleted.
      *

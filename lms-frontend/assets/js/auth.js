@@ -446,7 +446,7 @@ const Auth = new AuthService();
    Auto Token Refresh (Optional)
 ============================================ */
 
-// Refresh token every 25 minutes (if access token expires in 30 min)
+// Refresh token every 150 minutes (access token expires in 180 min / 3 hours)
 let tokenRefreshInterval = null;
 
 function startTokenRefresh() {
@@ -469,7 +469,7 @@ function startTokenRefresh() {
             // No longer authenticated, stop refresh interval
             stopTokenRefresh();
         }
-    }, 25 * 60 * 1000); // 25 minutes
+    }, 150 * 60 * 1000); // 150 minutes (2.5 hours)
 }
 
 function stopTokenRefresh() {
@@ -489,13 +489,18 @@ if (Auth.isAuthenticated()) {
    Auto-logout after 30 minutes of inactivity
 ============================================ */
 
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+const SESSION_TIMEOUT_MS = 3 * 60 * 60 * 1000; // 3 hours
 let sessionTimeoutId = null;
 
 function resetSessionTimeout() {
     if (!Auth.isAuthenticated()) return;
     if (sessionTimeoutId) clearTimeout(sessionTimeoutId);
     sessionTimeoutId = setTimeout(async () => {
+        // Don't auto-logout while a student has an active quiz attempt in progress.
+        if (window.__LMS_QUIZ_ATTEMPT_ACTIVE__ === true) {
+            resetSessionTimeout();
+            return;
+        }
         stopSessionTimeout();
         try { sessionStorage.setItem('lms_session_expired', '1'); } catch (e) {}
         await Auth.logout();

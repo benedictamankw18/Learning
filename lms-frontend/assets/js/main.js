@@ -258,12 +258,14 @@ function updateNotificationsList(notifications) {
     listContainer.innerHTML = notifications.map(notif => `
         <div class=\"notification-item ${notif.is_read ? '' : 'unread'}\" 
              data-id=\"${notif.notification_id}\"
-             onclick=\"markNotificationAsRead(${notif.notification_id})\">
+             data-link=\"${escapeHtml(notif.link || '')}\"
+             onclick=\"handleNotificationClick(${notif.notification_id}, this.dataset.link || '')\">
             <div class=\"notification-item-header\">
                 <h5 class=\"notification-title\">${escapeHtml(notif.title)}</h5>
                 <span class=\"notification-time\">${formatTimeAgo(notif.created_at)}</span>
             </div>
             <p class=\"notification-message\">${escapeHtml(notif.message || '')}</p>
+            ${notif.link ? '<p class=\"notification-message\" style=\"margin-top:6px;color:#2563eb;font-weight:600;\">Open reported chat</p>' : ''}
         </div>
     `).join('');
 }
