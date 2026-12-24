@@ -28,6 +28,7 @@
 <!-- fixerMarker: 2026-12-24 resend-email-driver -->
 <!-- fixerMarker: 2026-12-24 institution-banner-branding -->
 <!-- fixerMarker: 2026-12-24 teacher-subject-banners -->
+<!-- fixerMarker: 2026-12-24 fresh-install-sql-migration-parity -->
 
 # Changelog
 
@@ -35,6 +36,7 @@
 
 ### Added
 
+- **Fresh-install SQL parity:** `db/init/01-lms.sql` now includes the schema from all `lms-api/migrations/*.php` and `db/init/03`–`06`: `teacher_subject_banners`, `refresh_tokens`, the teacher-private question bank tables (`questions`, `question_bank_options`, `quiz_question_links`, `question_categories`, `question_topics`, `question_versions`), and `quiz_submission_questions.locked_answer` / `answer_locked`. Standalone migration scripts are kept for upgrading existing databases.
 - **Resend HTTPS email driver:** `EmailService` now supports `MAIL_DRIVER=resend`, sending through `https://api.resend.com/emails` when outbound SMTP ports (`25/465/587`) are blocked by hosting. Uses `RESEND_API_KEY` (or existing `MAIL_PASSWORD`) and a verified `MAIL_FROM_ADDRESS`; documented in `.env.example` and configured in `lms-api/.env.docker`. `testConnection()` verifies the key via the Resend domains endpoint. No secret values are stored in the repository documentation.
 - **Teacher per-subject banners:** additive migration `lms-api/migrations/add_teacher_subject_banners_table.php` (`teacher_subject_banners`, unique per `institution_id + teacher_id + subject_id`); `GET/POST /api/teacher/subject-banners`, `DELETE /api/teacher/subject-banners/{subjectId}`, and read-only institution-scoped `GET /api/subject-banners`. Teacher My-Subjects cards and detail modal now offer **Set/Change Banner** (upload via existing file upload endpoint, then save) and **Remove Banner**.
 - **Student subject banners:** Student My-Subjects cards and detail modal resolve a subject banner as the assigned teacher's custom banner (`teacher_id + subject_id`), else the institution banner, else the GES fallback. `teacher_id` is carried through `aggregateSubjects()` and `GET /api/subject-banners` is institution-scoped and read-only.
