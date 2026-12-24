@@ -174,6 +174,9 @@ const API_ENDPOINTS = {
     // Teacher-Subject assignments
     TEACHER_SUBJECT: '/api/teacher-subjects',
     TEACHER_SUBJECT_BY_ID: (id) => `/api/teacher-subjects/${id}`,
+    TEACHER_SUBJECT_BANNERS: '/api/teacher/subject-banners',
+    TEACHER_SUBJECT_BANNER_BY_SUBJECT: (subjectId) => `/api/teacher/subject-banners/${subjectId}`,
+    SUBJECT_BANNERS: '/api/subject-banners',
 
     // Class-Subjects (course records — each links a class section + subject + assigned teacher)
     CLASS_SUBJECTS: '/api/class-subjects',

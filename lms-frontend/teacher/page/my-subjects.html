@@ -30,6 +30,13 @@
 .tms-empty, .tms-error { text-align: center; color: #64748b; padding: 1.4rem 1rem; font-size: .88rem; }
 .tms-empty i, .tms-error i{ color: #94a3b8; font-size: 4rem; margin-bottom: .6rem; display: block; }
 .tms-error { color: #b91c1c; }
+  .tms-banner{height:110px;background:#cbd5e1 center/cover no-repeat;position:relative}
+  .tms-banner--empty{background:linear-gradient(135deg,#1e3a5f 0%,#3b82f6 100%)}
+  .tms-banner-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.35));display:flex;align-items:flex-end;padding:.75rem .95rem}
+  .tms-banner-label{color:#fff;font-weight:700;font-size:.95rem;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .tms-modal-banner{height:140px;background:#cbd5e1 center/cover no-repeat;border-bottom:1px solid #e5e7eb}
+  .tms-modal-banner.empty{background:linear-gradient(135deg,#1e3a5f 0%,#3b82f6 100%)}
+
 
 /* Modal */
 .tms-modal-overlay {
@@ -98,6 +105,7 @@
       <h3 id="tmsModalTitle">Subject Details</h3>
       <button class="tms-modal-close" id="tmsModalClose" title="Close"><i class="fas fa-times"></i></button>
     </div>
+    <div id="tmsModalBanner" class="tms-modal-banner empty" style="display:none"></div>
     <div class="tms-modal-body" id="tmsModalBody"></div>
     <div class="tms-modal-foot" id="tmsModalFoot"></div>
   </div>

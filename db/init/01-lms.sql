@@ -23,8 +23,8 @@ SET time_zone = "+00:00";
 --
 -- Database: `lms`
 --
-CREATE DATABASE IF NOT EXISTS `lms` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `lms`;
+-- CREATE DATABASE IF NOT EXISTS `lms` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE `lms`;
 
 -- --------------------------------------------------------
 

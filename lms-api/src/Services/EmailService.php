@@ -10,10 +10,33 @@ class EmailService
 {
     private PHPMailer $mailer;
     private bool $enabled;
+    private string $driver = 'smtp';
+    private string $resendApiKey = '';
+    private string $fromAddress = 'noreply@lms.com';
+    private string $fromName = 'LMS System';
 
     public function __construct()
     {
         $this->mailer = new PHPMailer(true);
+
+        // Optional HTTPS API driver (works when hosting blocks outbound SMTP ports).
+        $this->driver = strtolower(trim((string) ($_ENV['MAIL_DRIVER'] ?? '')));
+        if ($this->driver === 'resend') {
+            // RESEND_API_KEY is preferred; fall back to MAIL_PASSWORD for existing Resend SMTP configs.
+            $apiKey = trim((string) ($_ENV['RESEND_API_KEY'] ?? $_ENV['MAIL_PASSWORD'] ?? ''));
+            $fromAddress = trim((string) ($_ENV['MAIL_FROM_ADDRESS'] ?? ''));
+            $this->resendApiKey = $apiKey;
+            $this->fromAddress = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
+                ? $fromAddress
+                : 'noreply@lms.com';
+            $this->fromName = trim((string) ($_ENV['MAIL_FROM_NAME'] ?? 'LMS System'));
+            $this->enabled = $apiKey !== '' && filter_var($fromAddress, FILTER_VALIDATE_EMAIL);
+            if (!$this->enabled) {
+                error_log('Resend email driver is disabled. Set MAIL_DRIVER=resend, RESEND_API_KEY (or MAIL_PASSWORD) and a valid MAIL_FROM_ADDRESS.');
+            }
+            return;
+        }
+
         $mailHost = $_ENV['MAIL_HOST'] ?? '';
         $mailUser = $_ENV['MAIL_USERNAME'] ?? '';
         $mailPass = $_ENV['MAIL_PASSWORD'] ?? '';
@@ -124,6 +147,10 @@ class EmailService
         if (!$this->enabled) {
             error_log("Email service is disabled. Configure MAIL_USERNAME and MAIL_PASSWORD for Gmail or set MAIL_HOST for MailHog in .env");
             return false;
+        }
+
+        if ($this->driver === 'resend') {
+            return $this->sendViaResend($to, $subject, $body, $toName, $altBody, $attachments);
         }
 
         try {
@@ -654,6 +681,10 @@ HTML;
             ];
         }
 
+        if ($this->driver === 'resend') {
+            return $this->testResendConnection();
+        }
+
         try {
             $this->mailer->smtpConnect();
             $this->mailer->smtpClose();
@@ -670,5 +701,132 @@ HTML;
                 'message' => 'SMTP connection failed: ' . $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Send via Resend HTTPS API (avoids outbound SMTP port restrictions).
+     */
+    private function sendViaResend(
+        string $to,
+        string $subject,
+        string $body,
+        ?string $toName = null,
+        ?string $altBody = null,
+        array $attachments = []
+    ): bool {
+        $payload = [
+            'from' => $this->fromName !== ''
+                ? ($this->fromName . ' <' . $this->fromAddress . '>')
+                : $this->fromAddress,
+            'to' => [$to],
+            'subject' => $subject,
+            'html' => $body,
+        ];
+        if ($altBody) {
+            $payload['text'] = $altBody;
+        }
+        if ($attachments) {
+            $files = [];
+            foreach ($attachments as $attachment) {
+                if (!isset($attachment['path']) || !file_exists($attachment['path'])) {
+                    continue;
+                }
+                $content = file_get_contents($attachment['path']);
+                if ($content === false) {
+                    continue;
+                }
+                $files[] = [
+                    'filename' => $attachment['name'] ?? basename($attachment['path']),
+                    'content' => base64_encode($content),
+                ];
+            }
+            if ($files) {
+                $payload['attachments'] = $files;
+            }
+        }
+
+        $result = $this->resendRequest('POST', 'https://api.resend.com/emails', json_encode($payload));
+        if ($result['status'] >= 200 && $result['status'] < 300) {
+            error_log("Email sent successfully (Resend API) to: $to");
+            return true;
+        }
+        error_log('Resend API email send error (HTTP ' . $result['status'] . '): ' . $result['body']);
+        return false;
+    }
+
+    /**
+     * Verify Resend API key over HTTPS.
+     */
+    private function testResendConnection(): array
+    {
+        $result = $this->resendRequest('GET', 'https://api.resend.com/domains', null);
+        if ($result['status'] >= 200 && $result['status'] < 300) {
+            return [
+                'success' => true,
+                'message' => 'Resend API connection successful',
+                'host' => 'api.resend.com',
+                'port' => 443
+            ];
+        }
+        return [
+            'success' => false,
+            'message' => 'Resend API connection failed (HTTP ' . $result['status'] . '): ' . $result['body']
+        ];
+    }
+
+    /**
+     * Minimal HTTPS JSON request for Resend. Never logs the API key.
+     */
+    private function resendRequest(string $method, string $url, ?string $body): array
+    {
+        $headers = [
+            'Authorization: Bearer ' . $this->resendApiKey,
+            'Accept: application/json',
+        ];
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+        }
+
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_HTTPHEADER => $headers,
+                CURLOPT_POSTFIELDS => $body,
+                CURLOPT_TIMEOUT => 20,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+            $response = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $error = curl_error($ch);
+            curl_close($ch);
+            if ($response === false) {
+                return ['status' => 0, 'body' => 'cURL error: ' . $error];
+            }
+            return ['status' => $status, 'body' => substr((string) $response, 0, 1000)];
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'method' => $method,
+                'header' => implode("\r\n", $headers) . "\r\n",
+                'content' => $body,
+                'timeout' => 20,
+                'ignore_errors' => true,
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+        $response = @file_get_contents($url, false, $context);
+        $status = 0;
+        if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) {
+            $status = (int) $m[1];
+        }
+        return ['status' => $status, 'body' => substr($response === false ? 'Stream request failed' : $response, 0, 1000)];
     }
 }

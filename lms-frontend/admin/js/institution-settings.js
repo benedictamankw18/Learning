@@ -374,12 +374,36 @@ const InstitutionSettings = (() => {
     }
 
     /**
+     * Resolve logo/banner preview URLs: static /assets/... come from the frontend
+     * origin, uploaded /uploads/... from the API origin.
+     */
+    function resolvePreviewAssetUrl(url) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        const origin = window.location.origin.replace(/\/$/, '');
+        if (/^https?:\/\//i.test(raw)) {
+            try {
+                const u = new URL(raw);
+                if (/^\/assets\//i.test(u.pathname) || /ghana-education-service\.png/i.test(u.pathname)) {
+                    return `${origin}${u.pathname}${u.search}${u.hash}`;
+                }
+                return raw;
+            } catch (_) { return raw; }
+        }
+        const clean = raw.replace(/^\/+/, '');
+        if (/^assets\//i.test(clean) || /ghana-education-service\.png/i.test(clean)) {
+            return `${origin}/${clean}`;
+        }
+        return `${API_BASE_URL}${raw.startsWith('/') ? raw : `/${raw}`}`;
+    }
+
+    /**
      * Show logo preview
      */
     function showLogoPreview(url) {
         const preview = document.getElementById('logoPreview');
-        const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
-        preview.src = fullUrl;
+        if (!preview) return;
+        preview.src = resolvePreviewAssetUrl(url);
         preview.classList.add('show');
     }
 
@@ -388,8 +412,8 @@ const InstitutionSettings = (() => {
      */
     function showBannerPreview(url) {
         const preview = document.getElementById('bannerPreview');
-        const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
-        preview.src = fullUrl;
+        if (!preview) return;
+        preview.src = resolvePreviewAssetUrl(url);
         preview.classList.add('show');
     }
 

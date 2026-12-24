@@ -13,6 +13,8 @@
     subjectMetaById: new Map(), // subject_id (string) → { is_core }
     loading: false,
     activeSubject: null,
+    defaultBannerUrl: '',
+    subjectBanners: {}, // subject_id -> banner_url
   };
 
   function esc(v) {
@@ -28,6 +30,64 @@
   function getTeacherUuid() {
     const u = typeof Auth !== 'undefined' && typeof Auth.getUser === 'function' ? Auth.getUser() : null;
     return u?.teacher_uuid || null;
+  }
+
+  function getFallbackBannerUrl() {
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.getFallbackBannerUrl === 'function') {
+      return window.InstitutionBanner.getFallbackBannerUrl();
+    }
+    return `${window.location.origin.replace(/\/$/, '')}/assets/img/ghana-education-service.png`;
+  }
+
+  function resolveAssetUrl(path) {
+    const raw = String(path || '').trim();
+    if (!raw) return '';
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.resolveAssetUrl === 'function') {
+      return window.InstitutionBanner.resolveAssetUrl(raw);
+    }
+    if (/^(https?:)?\/\//i.test(raw) || raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
+    const clean = raw.replace(/^\/+/, '');
+    if (/^assets\//i.test(clean) || /ghana-education-service\.png/i.test(clean)) {
+      return `${window.location.origin.replace(/\/$/, '')}/${clean}`;
+    }
+    const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+    const base = typeof API_BASE_URL === 'string' ? API_BASE_URL.replace(/\/$/, '') : '';
+    return base ? `${base}${normalized}` : normalized;
+  }
+
+  async function loadDefaultBanner() {
+    try {
+      if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
+        const s = await window.InstitutionBanner.getSettings();
+        S.defaultBannerUrl = resolveAssetUrl(s?.banner_url || '') || getFallbackBannerUrl();
+        return;
+      }
+      const user = typeof Auth !== 'undefined' && typeof Auth.getUser === 'function' ? Auth.getUser() : null;
+      const instId = user?.institution_uuid || user?.institution?.uuid || user?.institution_id || '';
+      if (!instId) return;
+      const res = await API.get(`${API_ENDPOINTS.INSTITUTIONS}/${encodeURIComponent(instId)}/settings`);
+      const s = (res && res.success && res.data)
+        ? ((res.data.data && typeof res.data.data === 'object') ? res.data.data : res.data)
+        : {};
+      S.defaultBannerUrl = resolveAssetUrl(s.banner_url || '') || getFallbackBannerUrl();
+    } catch (e) {
+      console.warn('Failed to load institution banner for subjects', e);
+    }
+  }
+
+  async function loadMySubjectBanners() {
+    try {
+      const res = await API.get(API_ENDPOINTS.TEACHER_SUBJECT_BANNERS);
+      S.subjectBanners = (res && res.success && res.data && res.data.banners) ? res.data.banners : {};
+    } catch (e) {
+      // non-fatal (older API / no permission)
+      S.subjectBanners = {};
+    }
+  }
+
+  function bannerForSubject(subjectId) {
+    const own = S.subjectBanners[String(subjectId)] || S.subjectBanners[subjectId];
+    return (own ? resolveAssetUrl(own) : '') || S.defaultBannerUrl || getFallbackBannerUrl();
   }
 
   // Pre-load class UUID map so we can look up class uuid by class_id
@@ -155,8 +215,16 @@
         chips.push(`<span class="tms-class-chip">+${r.classes.length - 4} more</span>`);
       }
 
+      const bannerUrl = bannerForSubject(r.subject_id);
+      const hasOwnBanner = !!(S.subjectBanners[String(r.subject_id)] || S.subjectBanners[r.subject_id]);
+      const bannerStyle = bannerUrl ? `style="background-image:url('${esc(bannerUrl).replace(/'/g, "\\'")}')"` : '';
       return `
-        <section class="tms-card" data-idx="${idx}">
+        <section class="tms-card" data-idx="${idx}" data-subject-id="${esc(r.subject_id)}">
+          <div class="tms-banner ${bannerUrl ? '' : 'tms-banner--empty'}" ${bannerStyle}>
+            <div class="tms-banner-overlay">
+              <span class="tms-banner-label">${esc(r.subject_name)}</span>
+            </div>
+          </div>
           <div class="tms-head">
             <div class="tms-head-top">
               <h4>${esc(r.subject_name)}</h4>
@@ -176,6 +244,8 @@
           <div class="tms-actions">
             <button class="btn btn-sm btn-outline" data-action="classes" data-idx="${idx}"><i class="fas fa-chalkboard"></i> Assigned Classes</button>
             <button class="btn btn-sm btn-outline" data-action="schedule" data-idx="${idx}"><i class="fas fa-calendar-alt"></i> Subject Schedule</button>
+            <button class="btn btn-sm btn-outline" data-action="change-banner" data-idx="${idx}"><i class="fas fa-image"></i> ${hasOwnBanner ? 'Change Banner' : 'Set Banner'}</button>
+            ${hasOwnBanner ? `<button class="btn btn-sm btn-outline" data-action="remove-banner" data-idx="${idx}"><i class="fas fa-times"></i> Remove Banner</button>` : ''}
           </div>
         </section>
       `;
@@ -184,10 +254,26 @@
 
   /* ---- Modal helpers ---- */
 
-  function openModal(title) {
+  function setModalBanner(row) {
+    const el = document.getElementById('tmsModalBanner');
+    if (!el) return;
+    const url = row ? bannerForSubject(row.subject_id) : '';
+    if (url) {
+      el.style.display = 'block';
+      el.style.backgroundImage = `url('${String(url).replace(/'/g, "\\'")}')`;
+      el.classList.remove('empty');
+    } else {
+      el.style.display = 'block';
+      el.style.backgroundImage = '';
+      el.classList.add('empty');
+    }
+  }
+
+  function openModal(title, row) {
     const overlay = document.getElementById('tmsModalOverlay');
     const titleEl = document.getElementById('tmsModalTitle');
     if (titleEl) titleEl.textContent = title;
+    setModalBanner(row || null);
     if (overlay) {
       overlay.classList.add('open');
       overlay.setAttribute('aria-hidden', 'false');
@@ -198,8 +284,10 @@
     const overlay = document.getElementById('tmsModalOverlay');
     const body    = document.getElementById('tmsModalBody');
     const foot    = document.getElementById('tmsModalFoot');
+    const banner  = document.getElementById('tmsModalBanner');
     if (body) body.innerHTML = '';
     if (foot) foot.innerHTML = '';
+    if (banner) { banner.style.display = 'none'; banner.style.backgroundImage = ''; banner.classList.add('empty'); }
     if (overlay) {
       overlay.classList.remove('open');
       overlay.setAttribute('aria-hidden', 'true');
@@ -221,7 +309,7 @@
 
   async function openClassesPopup(row) {
     S.activeSubject = row;
-    openModal(`Assigned Classes — ${row.subject_name}`);
+    openModal(`Assigned Classes - ${row.subject_name}`, row);
 
     const body = document.getElementById('tmsModalBody');
     const foot = document.getElementById('tmsModalFoot');
@@ -279,7 +367,7 @@
 
   async function openSchedulePopup(row) {
     S.activeSubject = row;
-    openModal(`Subject Schedule — ${row.subject_name}`);
+    openModal(`Subject Schedule - ${row.subject_name}`, row);
 
     const body = document.getElementById('tmsModalBody');
     const foot = document.getElementById('tmsModalFoot');
@@ -394,11 +482,62 @@
     await Promise.all([
       loadClassUuidMap(),
       teacherUuid ? loadSubjectMeta(teacherUuid) : Promise.resolve(),
+      loadDefaultBanner(),
+      loadMySubjectBanners(),
     ]);
     await loadMySubjects();
   }
 
   /* ---- Event Wiring ---- */
+
+  async function uploadSubjectBanner(row) {
+    const subjectId = row?.subject_id;
+    if (!subjectId) { toast('Missing subject id', 'error'); return; }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/jpeg,image/png,image/webp';
+    input.onchange = async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) { toast('Banner image must be 5MB or less', 'error'); return; }
+      try {
+        toast('Uploading banner...', 'info');
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('category', 'institutions');
+        const up = await API.upload(API_ENDPOINTS.FILE_UPLOAD, fd);
+        const url = up?.data?.url || up?.url;
+        if (!up?.success || !url) throw new Error(up?.message || 'Upload failed');
+        const res = await API.post(API_ENDPOINTS.TEACHER_SUBJECT_BANNERS, { subject_id: Number(subjectId), banner_url: url });
+        if (!res?.success) throw new Error(res?.message || 'Failed to save banner');
+        S.subjectBanners[String(subjectId)] = url;
+        renderStats(S.filtered);
+        renderList(S.filtered);
+        toast('Subject banner updated', 'success');
+      } catch (err) {
+        console.error(err);
+        toast(err.message || 'Failed to upload banner', 'error');
+      }
+    };
+    input.click();
+  }
+
+  async function removeSubjectBanner(row) {
+    const subjectId = row?.subject_id;
+    if (!subjectId) return;
+    if (!confirm('Remove your custom banner for this subject? The institution banner will be used.')) return;
+    try {
+      const res = await API.delete(API_ENDPOINTS.TEACHER_SUBJECT_BANNER_BY_SUBJECT(subjectId));
+      if (!res?.success) throw new Error(res?.message || 'Failed to remove banner');
+      delete S.subjectBanners[String(subjectId)];
+      renderStats(S.filtered);
+      renderList(S.filtered);
+      toast('Subject banner removed', 'success');
+    } catch (err) {
+      console.error(err);
+      toast(err.message || 'Failed to remove banner', 'error');
+    }
+  }
 
   function wireActions() {
     const list = document.getElementById('tmsList');
@@ -419,6 +558,14 @@
       }
       if (action === 'schedule') {
         await openSchedulePopup(row);
+        return;
+      }
+      if (action === 'change-banner') {
+        await uploadSubjectBanner(row);
+        return;
+      }
+      if (action === 'remove-banner') {
+        await removeSubjectBanner(row);
         return;
       }
     });

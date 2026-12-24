@@ -875,11 +875,12 @@ function renderCourses(courses) {
     const icons  = ['fa-book','fa-atom','fa-calculator','fa-flask','fa-globe'];
 
     grid.innerHTML = courses.map((c, i) => {
-        const imgSrc = c.image || '../assets/img/ghana-education-service.png';
+        const fallbackBanner = (window.InstitutionBanner && (window.InstitutionBanner.resolvedBannerUrl || (typeof window.InstitutionBanner.getFallbackBannerUrl === 'function' && window.InstitutionBanner.getFallbackBannerUrl()))) || '../assets/img/ghana-education-service.png';
+        const imgSrc = c.image || fallbackBanner;
         return `
         <div class="course-card">
             <div class="course-header" style="background:#f8f9fa;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.subject_name || 'Course')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.src='../assets/img/ghana-education-service.png'">
+                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.subject_name || 'Course')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src=(window.InstitutionBanner&&window.InstitutionBanner.getFallbackBannerUrl)?window.InstitutionBanner.getFallbackBannerUrl():'../assets/img/ghana-education-service.png'">
             </div>
             <div class="course-body">
                 <h4>${escapeHtml(c.subject_name || c.course_name || 'Course')}</h4>

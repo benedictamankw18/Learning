@@ -14,6 +14,8 @@
     classMetaById: new Map(),
     loading: false,
     activeSubject: null,
+    defaultBannerUrl: '',
+    subjectBanners: {}, // "teacher_id:subject_id" -> banner_url
   };
 
   function esc(v) {
@@ -28,6 +30,74 @@
 
   function getUser() {
     return typeof Auth !== 'undefined' && typeof Auth.getUser === 'function' ? Auth.getUser() : null;
+  }
+
+  function getFallbackBannerUrl() {
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.getFallbackBannerUrl === 'function') {
+      return window.InstitutionBanner.getFallbackBannerUrl();
+    }
+    return `${window.location.origin.replace(/\/$/, '')}/assets/img/ghana-education-service.png`;
+  }
+
+  function resolveAssetUrl(path) {
+    const raw = String(path || '').trim();
+    if (!raw) return '';
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.resolveAssetUrl === 'function') {
+      return window.InstitutionBanner.resolveAssetUrl(raw);
+    }
+    if (/^(https?:)?\/\//i.test(raw) || raw.startsWith('data:') || raw.startsWith('blob:')) return raw;
+    const clean = raw.replace(/^\/+/, '');
+    if (/^assets\//i.test(clean) || /ghana-education-service\.png/i.test(clean)) {
+      return `${window.location.origin.replace(/\/$/, '')}/${clean}`;
+    }
+    const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+    const base = typeof API_BASE_URL === 'string' ? API_BASE_URL.replace(/\/$/, '') : '';
+    return base ? `${base}${normalized}` : normalized;
+  }
+
+  async function loadDefaultBanner() {
+    try {
+      if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
+        const s = await window.InstitutionBanner.getSettings();
+        S.defaultBannerUrl = resolveAssetUrl(s?.banner_url || '') || getFallbackBannerUrl();
+        return;
+      }
+      const user = getUser();
+      const instId = user?.institution_uuid || user?.institution?.uuid || user?.institution_id || '';
+      if (!instId) return;
+      const res = await API.get(`${API_ENDPOINTS.INSTITUTIONS}/${encodeURIComponent(instId)}/settings`);
+      const s = (res && res.success && res.data)
+        ? ((res.data.data && typeof res.data.data === 'object') ? res.data.data : res.data)
+        : {};
+      S.defaultBannerUrl = resolveAssetUrl(s.banner_url || '') || getFallbackBannerUrl();
+    } catch (e) { console.warn('Failed to load institution banner for subjects', e); }
+  }
+
+  function subjectBannerKey(teacherId, subjectId) {
+    const t = teacherId != null && teacherId !== '' ? String(teacherId).trim() : '';
+    const s = subjectId != null && subjectId !== '' ? String(subjectId).trim() : '';
+    return (t && s) ? `${t}:${s}` : '';
+  }
+
+  async function loadSubjectBanners() {
+    try {
+      const res = await API.get(API_ENDPOINTS.SUBJECT_BANNERS);
+      const rows = (res && res.success && res.data && Array.isArray(res.data.banners)) ? res.data.banners : [];
+      const map = {};
+      rows.forEach((b) => {
+        const key = subjectBannerKey(b?.teacher_id, b?.subject_id);
+        if (key && b?.banner_url) map[key] = resolveAssetUrl(b.banner_url);
+      });
+      S.subjectBanners = map;
+    } catch (e) {
+      S.subjectBanners = {};
+    }
+  }
+
+  function bannerForSubject(row) {
+    const ownKey = subjectBannerKey(row?.teacher_id, row?.subject_id);
+    const own = ownKey ? S.subjectBanners[ownKey] : '';
+    return own || S.defaultBannerUrl || getFallbackBannerUrl();
   }
 
   function getStudentUuid() {
@@ -189,6 +259,7 @@
         subject_id: c.subject_id,
         subject_name: c.subject_name || 'Unnamed Subject',
         subject_code: c.subject_code || '-',
+        teacher_id: c.teacher_id ?? null,
         teacher_name: [c.teacher_first_name, c.teacher_last_name].filter(Boolean).join(' ') || 'Unassigned Teacher',
         class_id: c.class_id,
         class_name: c.class_name || 'Class',
@@ -249,8 +320,15 @@
     list.innerHTML = rows.map((r, idx) => {
       const gradeLabel = r.grade || (r.score != null ? `${r.score}%` : 'No Grade');
       const trendClass = r.trend.cls === 'up' ? 'sms-trend-up' : r.trend.cls === 'down' ? 'sms-trend-down' : 'sms-trend-flat';
+      const bannerUrl = bannerForSubject(r);
+      const bannerStyle = bannerUrl ? `style="background-image:url('${esc(bannerUrl).replace(/'/g, "\\'")}')"` : '';
       return `
         <section class="sms-card" data-idx="${idx}">
+          <div class="sms-banner ${bannerUrl ? '' : 'sms-banner--empty'}" ${bannerStyle}>
+            <div class="sms-banner-overlay">
+              <span class="sms-banner-label">${esc(r.subject_name)}</span>
+            </div>
+          </div>
           <div class="sms-head">
             <div>
               <h4>${esc(r.subject_name)}</h4>
@@ -275,10 +353,19 @@
     }).join('');
   }
 
-  function openModal(title) {
+  function setModalBanner(row) {
+    const el = document.getElementById('smsModalBanner');
+    if (!el) return;
+    const url = row ? bannerForSubject(row) : '';
+    if (url) { el.style.display='block'; el.style.backgroundImage = "url('" + String(url).replace(/'/g, "\\'") + "')"; el.classList.remove('empty'); }
+    else { el.style.display='block'; el.style.backgroundImage=''; el.classList.add('empty'); }
+  }
+
+  function openModal(title, row) {
     const overlay = document.getElementById('smsModalOverlay');
     const titleEl = document.getElementById('smsModalTitle');
     if (titleEl) titleEl.textContent = title;
+    setModalBanner(row || null);
     if (overlay) {
       overlay.classList.add('open');
       overlay.setAttribute('aria-hidden', 'false');
@@ -289,8 +376,10 @@
     const overlay = document.getElementById('smsModalOverlay');
     const body = document.getElementById('smsModalBody');
     const foot = document.getElementById('smsModalFoot');
+    const banner = document.getElementById('smsModalBanner');
     if (body) body.innerHTML = '';
     if (foot) foot.innerHTML = '';
+    if (banner) { banner.style.display='none'; banner.style.backgroundImage=''; banner.classList.add('empty'); }
     if (overlay) {
       overlay.classList.remove('open');
       overlay.setAttribute('aria-hidden', 'true');
@@ -310,7 +399,7 @@
 
   async function openSchedulePopup(row) {
     S.activeSubject = row;
-    openModal(`Subject Schedule - ${row.subject_name}`);
+    openModal(`Subject Schedule - ${row.subject_name}`, row);
 
     const body = document.getElementById('smsModalBody');
     const foot = document.getElementById('smsModalFoot');
@@ -372,7 +461,7 @@
 
   async function openPerformancePopup(row) {
     S.activeSubject = row;
-    openModal(`Performance Trend - ${row.subject_name}`);
+    openModal(`Performance Trend - ${row.subject_name}`, row);
 
     const body = document.getElementById('smsModalBody');
     const foot = document.getElementById('smsModalFoot');
@@ -516,7 +605,7 @@
   }
 
   async function reloadPageData() {
-    await loadClassMaps();
+    await Promise.all([loadClassMaps(), loadDefaultBanner(), loadSubjectBanners()]);
     await loadMySubjects();
   }
 

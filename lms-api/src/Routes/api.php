@@ -320,8 +320,12 @@ return [
     'DELETE /results/{id}' => ['controller' => 'ResultController', 'method' => 'delete', 'auth' => true],
 
     // Teacher Subject routes
-    'GET /teachers/{teacherId}/subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'getTeacherSubjects', 'auth' => true],
+    'GET /teachers/{uuid}/subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'getTeacherSubjects', 'auth' => true],
     'GET /subjects/{subjectId}/teachers' => ['controller' => 'TeacherSubjectController', 'method' => 'getSubjectTeachers', 'auth' => true],
+    'GET /subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'getInstitutionSubjectBanners', 'auth' => true],
+    'GET /teacher/subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'getMySubjectBanners', 'auth' => true],
+    'POST /teacher/subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'setMySubjectBanner', 'auth' => true],
+    'DELETE /teacher/subject-banners/{subjectId}' => ['controller' => 'TeacherSubjectController', 'method' => 'deleteMySubjectBanner', 'auth' => true],
     'GET /teacher-subjects/{id}' => ['controller' => 'TeacherSubjectController', 'method' => 'show', 'auth' => true],
     'POST /teacher-subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'create', 'auth' => true],
     'PUT /teacher-subjects/{id}' => ['controller' => 'TeacherSubjectController', 'method' => 'update', 'auth' => true],

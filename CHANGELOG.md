@@ -16,12 +16,63 @@
 <!-- fixerMarker: 2026-12-14 quiz-pause-questions-per-page -->
 <!-- fixerMarker: 2026-12-14 quiz-fullscreen -->
 <!-- fixerMarker: 2026-12-14 timetable-time-normalization -->
+<!-- fixerMarker: 2026-12-14 institution-credential-card-branding -->
 <!-- fixerMarker: 2026-12-15 quiz-pre-start-briefing -->
 <!-- fixerMarker: 2026-12-15 quiz-rich-description -->
 <!-- fixerMarker: 2026-12-15 school-email-domain-default-password -->
 <!-- fixerMarker: 2026-12-15 csv-auto-credentials -->
+<!-- fixerMarker: 2026-12-15 admin-global-search -->
+<!-- fixerMarker: 2026-12-15 quiz-session-policy -->
+<!-- fixerMarker: 2026-12-16 messaging-lock-chat-moderation -->
+<!-- fixerMarker: 2026-12-17 printable-grid-timetable -->
+<!-- fixerMarker: 2026-12-24 resend-email-driver -->
+<!-- fixerMarker: 2026-12-24 institution-banner-branding -->
+<!-- fixerMarker: 2026-12-24 teacher-subject-banners -->
 
 # Changelog
+
+## 2026-12-24
+
+### Added
+
+- **Resend HTTPS email driver:** `EmailService` now supports `MAIL_DRIVER=resend`, sending through `https://api.resend.com/emails` when outbound SMTP ports (`25/465/587`) are blocked by hosting. Uses `RESEND_API_KEY` (or existing `MAIL_PASSWORD`) and a verified `MAIL_FROM_ADDRESS`; documented in `.env.example` and configured in `lms-api/.env.docker`. `testConnection()` verifies the key via the Resend domains endpoint. No secret values are stored in the repository documentation.
+- **Teacher per-subject banners:** additive migration `lms-api/migrations/add_teacher_subject_banners_table.php` (`teacher_subject_banners`, unique per `institution_id + teacher_id + subject_id`); `GET/POST /api/teacher/subject-banners`, `DELETE /api/teacher/subject-banners/{subjectId}`, and read-only institution-scoped `GET /api/subject-banners`. Teacher My-Subjects cards and detail modal now offer **Set/Change Banner** (upload via existing file upload endpoint, then save) and **Remove Banner**.
+- **Student subject banners:** Student My-Subjects cards and detail modal resolve a subject banner as the assigned teacher's custom banner (`teacher_id + subject_id`), else the institution banner, else the GES fallback. `teacher_id` is carried through `aggregateSubjects()` and `GET /api/subject-banners` is institution-scoped and read-only.
+- **Dashboard institution branding:** shared `lms-frontend/assets/js/institution-banner.js` renders the institution `banner_url` on the existing `.welcome-banner` of admin, teacher, student, and parent dashboards with a role-specific own-units overlay, institution `logo_url`, and GES fallback (`http://localhost:8082/assets/img/ghana-education-service.png`).
+
+### Changed
+
+- Asset URL resolution now serves `/assets/...` and the GES fallback from the frontend origin (`8082` locally) and `/uploads/...` from the API origin (`8081`), including rewriting previously saved `http://localhost:8081/assets/...` URLs.
+- Admin Institution Settings banner preview and hint specify `1200x300px`; teacher assessment screens continue using `logo_url` unchanged.
+
+### Fixed
+
+- Banner settings load now calls the real `GET /api/institutions/{id}/settings` endpoint and unwraps the nested `response.data.data`, with identifier fallbacks from `sessionStorage`/`localStorage` `institutionUUID`. Previously an undefined endpoint constant caused fallback-only banners.
+- Teacher banner save 403 **"You are not assigned to this subject"**: `setMySubjectBanner()` now validates via institution-scoped `canTeachSubject()`, accepting both legacy `teacher_subjects` rows and actual course assignments in `class_subjects.teacher_id` (which the teacher My-Subjects UI uses). Admin `teacher_subjects` CRUD validation is unchanged.
+- `GET /api/teachers/{uuid}/subjects` 404 **"Endpoint not found"**: route parameter renamed from `{teacherId}` (digits-only in the router) to `{uuid}`, and `getTeacherSubjects()` parameter aligned, so teacher UUIDs resolve and `loadSubjectMeta()` no longer fails.
+- Admin Institution Settings preview URLs fixed for static/upload assets.
+
+## 2026-12-17
+
+### Added
+
+- Classic printable grid timetable export by class, teacher, or room, with `colspan`/`rowspan` handling, clash/unplaced-lesson flags, and `@media print` styling in `admin/page/timetable.html` and `teacher/page/timetable.html`. Legacy list PDF export is retained.
+
+### Fixed
+
+- Timetable time parsing hardened.
+
+## 2026-12-16
+
+### Added
+
+- Institution **messages_locked** setting (`add_messages_locked_to_institution_settings.php`), API guards, chat room/message moderation block fields (`add_chat_moderation_block_fields.php`, `is_blocked`, `blocked_at`, `blocked_by`), and admin block/unblock endpoints. Chat reports now notify institution admins server-side.
+
+### Changed
+
+- Messages page shows a locked overlay immediately and disables message actions when chat is locked.
+- Blocked-chat notice is shown and composer controls are hidden for blocked rooms; backend send/block errors are surfaced instead of a generic send failure.
+- Admin moderation deep-link for reported chats includes room details in reports.
 
 ## 2026-12-15
 
@@ -29,6 +80,9 @@
 - **Quiz rich description:** Teacher quiz descriptions use a lightweight rich-text editor (bold/italic/lists/links/images/video/YouTube-Vimeo embeds, Word-paste cleanup). HTML is sanitized server-side (`App\Utils\HtmlSanitizer`) before storage and sanitized client-side before rendering.
 - **Institution user-defaults:** Admin Institution Settings now stores `school_email_domain` (default `gmail.com`) and `default_user_password` (default `12345678`, masked in UI). Values are used when generating missing imported credentials.
 - **CSV import auto-credentials:** User/teacher/student imports can generate missing username/email/password. Username format: `firstname.lastname<number>` (e.g. `jane.doe1`). Email format: `firstnamelastname@school_email_domain`. Password uses the institution default password. Import confirms before generation and shows/downloads generated credentials in results.
+- **Admin global search:** Dropdown search across admin pages and record providers (students, teachers, users, parents, subjects, classes, programs, assessments, academic years, grade levels, semesters, grade management, announcements, events, institution settings), with `search`/`limit` support, pending-search prefill, and fixed API search parameter binding for users.
+- **Session/token policy:** Example JWT access expiry set to `10800` seconds (3 hours) with a 150-minute frontend refresh interval; idle auto-logout is skipped while a student quiz attempt is active.
+- Updated favicon.
 
 All notable changes to the Learning LMS are documented here.
 
@@ -49,6 +103,15 @@ All notable changes to the Learning LMS are documented here.
 ### Fixed
 
 - Timetable import now normalizes `H:MM` times to `HH:MM` and compares them numerically, so rows like `9:35-10:30` are no longer rejected by string comparison. `admin/js/timetable.js` is cache-busted to `v=20261212`.
+
+### Added
+
+- Self-hosted TinyMCE (`lms-frontend/assets/vendor/tinymce/`) replaces the quiz description editor, removing the external CDN dependency.
+
+### Changed
+
+- Printable admin credential cards now use institution branding (`bgLogo` / institution logo) and updated login branding assets.
+- Student quiz navigator compacted and student grades theme lightened.
 
 ## [Unreleased] - 2026-12-11
 
