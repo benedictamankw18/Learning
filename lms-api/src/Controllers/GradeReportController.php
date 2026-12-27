@@ -7,6 +7,8 @@ use App\Repositories\NotificationRepository;
 use App\Repositories\StudentRepository;
 use App\Repositories\ResultRepository;
 use App\Repositories\ClassRepository;
+use App\Repositories\ParentRepository;
+use App\Repositories\ParentStudentRepository;
 use App\Utils\Response;
 use App\Utils\UuidHelper;
 use App\Security\AccessControl;
@@ -19,6 +21,8 @@ class GradeReportController
     private $studentRepository;
     private $resultRepository;
     private $classRepository;
+    private $parentRepository;
+    private $parentStudentRepository;
 
     public function __construct()
     {
@@ -27,6 +31,8 @@ class GradeReportController
         $this->studentRepository = new StudentRepository();
         $this->resultRepository = new ResultRepository();
         $this->classRepository = new ClassRepository();
+        $this->parentRepository = new ParentRepository();
+        $this->parentStudentRepository = new ParentStudentRepository();
     }
 
     private function notifyReportPublished(array $report, array $actor = []): void
@@ -371,6 +377,15 @@ class GradeReportController
                     Response::forbidden('You can only view your own report card');
                     return;
                 }
+            } elseif (AccessControl::hasRole($user, 'parent')) {
+                $parent = $this->parentRepository->findByUserId((int) ($user['user_id'] ?? 0));
+                if (!$parent || !$this->parentStudentRepository->relationshipExists(
+                    (int) $parent['parent_id'],
+                    $studentId
+                )) {
+                    Response::forbidden('You can only view report cards for your linked children');
+                    return;
+                }
             } else {
                 Response::forbidden('You do not have permission to view report cards');
                 return;
@@ -435,6 +450,15 @@ class GradeReportController
             } elseif (AccessControl::hasRole($user, 'student')) {
                 if ((int) ($student['user_id'] ?? 0) !== (int) ($user['user_id'] ?? 0)) {
                     Response::forbidden('You can only view your own transcript');
+                    return;
+                }
+            } elseif (AccessControl::hasRole($user, 'parent')) {
+                $parent = $this->parentRepository->findByUserId((int) ($user['user_id'] ?? 0));
+                if (!$parent || !$this->parentStudentRepository->relationshipExists(
+                    (int) $parent['parent_id'],
+                    $studentId
+                )) {
+                    Response::forbidden('You can only view transcripts for your linked children');
                     return;
                 }
             } else {

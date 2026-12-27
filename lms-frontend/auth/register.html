@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LMS - Create Account</title>
+    <!-- Tailwind CSS (local) -->
+    <script src="../assets/vendor/tailwindcss/tailwind-play.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'ghana-red': '#d82434',
+                        'ghana-gold': '#d4af37',
+                        'ghana-green': '#006a3f',
+                        'lms-primary': '#3090cf',
+                        'lms-secondary': '#008c54',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="../assets/css/main.css">
+    <link rel="icon" type="image/png" href="../assets/img/favicon.ico">
+    <link rel="stylesheet" href="../assets/css/animations.css">
+    <link rel="stylesheet" href="../assets/css/login.css">
+    <link rel="stylesheet" href="../assets/vendor/font-awesome/css/all.min.css">
+    <style>
+        .required-star { color: #d82434; margin-left: 2px; }
+        .login-form .form-group { margin-bottom: 14px; }
+        button, select {
+            text-transform: none;
+            padding: 10px;
+        }
+        #alertContainer .alert { padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; }
+        #alertContainer .alert-info { background: #e8f4fd; color: #1a5a8a; border: 1px solid #b6d9f2; }
+        #alertContainer .alert-success { background: #eaf7ef; color: #1f6b3a; border: 1px solid #bfe3cb; }
+        #alertContainer .alert-danger { background: #fdebec; color: #a1262d; border: 1px solid #f2c2c6; }
+        #alertContainer .alert-warning { background: #fff8e6; color: #8a6508; border: 1px solid #f0dea8; }
+        .form-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
+        .form-section-title { font-size: 14px; font-weight: 700; color: #1f2937; margin: 0 0 12px; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .form-row .form-group { min-width: 0; }
+        .form-hint { display: block; margin-top: 6px; font-size: 12px; color: #6b7280; }
+        .checkbox-inline { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #374151; }
+        .hidden { display: none !important; }
+        .btn-secondary-lite { background: #eef2f7; color: #1f2937; border: 1px solid #d1d5db; }
+        .btn-secondary-lite:hover { background: #e5eaf1; }
+            .step-actions { display: flex; gap: 10px; margin-top: 8px; }
+        .step-actions .btn { flex: 1; }
+        .verified-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #1f6b3a; background: #eaf7ef; border: 1px solid #bfe3cb; padding: 6px 10px; border-radius: 999px; margin-bottom: 10px; }
+        @media (max-width: 640px) { .form-row { grid-template-columns: 1fr 1fr; gap: 10px; } .step-actions { flex-direction: column; } }
+    </style>
+</head>
+<body class="login-page">
+    <div class="blur-background">
+        <div class="login-container">
+            <div class="bg-shapes">
+                <div class="shape shape-1"></div>
+                <div class="shape shape-2"></div>
+                <div class="shape shape-3"></div>
+                <div class="shape shape-4"></div>
+            </div>
+
+            <div class="login-card fade-in">
+                <div class="login-header">
+                    <div class="logo-container">
+                        <img src="../assets/img/bgLogo.png" alt="LMS Logo" class="logo-container-img">
+                    </div>
+                    <h1 class="slide-down">Create Account</h1>
+                    <p class="slide-up">Register as a parent or student when enabled by the institution</p>
+                </div>
+
+                <div id="alertContainer"></div>
+
+                <form id="registerForm" class="login-form" novalidate>
+                    <!-- Step 1: Verify -->
+                    <div id="stepVerify">
+                        <div class="form-group">
+                            <label for="institutionCode">
+                                <i class="fas fa-building"></i>
+                                Institution Code <span class="required-star">*</span>
+                            </label>
+                            <input type="text" id="institutionCode" name="institution_code" placeholder="Enter your institution code" required autocomplete="organization">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="role">
+                                <i class="fas fa-user-tag"></i>
+                                Account Type <span class="required-star">*</span>
+                            </label>
+                            <select id="role" name="role" required>
+                                <option value="student">Student</option>
+                                <option value="parent">Parent</option>
+                            </select>
+                        </div>
+
+                        <button type="button" class="btn btn-primary btn-login" id="verifyBtn">
+                            <span class="btn-txt">Continue</span>
+                            <span class="btn-loader" style="display: none;"><i class="fas fa-spinner fa-spin"></i></span>
+                        </button>
+                    </div>
+
+                    <!-- Step 2: Details -->
+                    <div id="stepDetails" class="hidden">
+                        <div id="verifiedInfo" class="verified-badge hidden">
+                            <i class="fas fa-check-circle"></i>
+                            <span id="verifiedInfoText"></span>
+                        </div>
+
+                        <!-- Student: Personal Information -->
+                        <div id="studentPersonalSection" class="form-section hidden">
+                            <h3 class="form-section-title">Personal Information</h3>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="firstName"><i class="fas fa-user"></i> First Name <span class="required-star">*</span></label>
+                                    <input type="text" id="firstName" name="first_name" placeholder="e.g. Kwame" autocomplete="given-name">
+                                </div>
+                                <div class="form-group">
+                                    <label for="lastName"><i class="fas fa-user"></i> Last Name <span class="required-star">*</span></label>
+                                    <input type="text" id="lastName" name="last_name" placeholder="e.g. Mensah" autocomplete="family-name">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="email"><i class="fas fa-envelope"></i> Email <span class="required-star">*</span></label>
+                                <input type="email" id="email" name="email" placeholder="kwame.mensah@school.edu.gh" autocomplete="email">
+                            </div>
+                            <div class="form-group">
+                                <label for="username"><i class="fas fa-at"></i> Username <span class="required-star">*</span></label>
+                                <input type="text" id="username" name="username" placeholder="Auto-generated" value="Auto-generated" readonly>
+                                <small class="form-hint">Username will be generated for you.</small>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="password"><i class="fas fa-lock"></i> Password <span class="required-star">*</span></label>
+                                    <div class="password-input">
+                                        <input type="password" id="password" name="password" placeholder="Min. 8 characters" minlength="8" autocomplete="new-password">
+                                        <button type="button" class="toggle-password" id="togglePassword" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="confirmPassword"><i class="fas fa-lock"></i> Confirm Password <span class="required-star">*</span></label>
+                                    <div class="password-input">
+                                        <input type="password" id="confirmPassword" name="confirm_password" placeholder="Confirm your password" minlength="8" autocomplete="new-password">
+                                        <button type="button" class="toggle-password" id="toggleConfirmPassword" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="gender"><i class="fas fa-venus-mars"></i> Gender</label>
+                                    <select id="gender" name="gender">
+                                        <option value="">Select gender</option>
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="dateOfBirth"><i class="fas fa-calendar"></i> Date of Birth</label>
+                                    <input type="date" id="dateOfBirth" name="date_of_birth" placeholder="mm/dd/yyyy">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="phoneNumber"><i class="fas fa-phone"></i> Phone Number</label>
+                                <input type="tel" id="phoneNumber" name="phone_number" placeholder="e.g. 0244123456" autocomplete="tel">
+                            </div>
+                        </div>
+
+                        <!-- Student: Academic Information -->
+                        <div id="studentAcademicSection" class="form-section hidden">
+                            <h3 class="form-section-title">Academic Information</h3>
+                            <div class="form-group">
+                                <label for="classId"><i class="fas fa-school"></i> Class</label>
+                                <select id="classId" name="class_id">
+                                    <option value="">Select class</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Student: Parent/Guardian -->
+                        <div id="studentGuardianSection" class="form-section hidden">
+                            <h3 class="form-section-title">Parent / Guardian</h3>
+                            <div class="form-group">
+                                <label for="parentName"><i class="fas fa-user-friends"></i> Parent / Guardian Name</label>
+                                <input type="text" id="parentName" name="parent_name" placeholder="e.g. Mrs. Akosua Mensah">
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="parentPhone"><i class="fas fa-phone"></i> Parent Phone</label>
+                                    <input type="tel" id="parentPhone" name="parent_phone" placeholder="e.g. 0244567890">
+                                </div>
+                                <div class="form-group">
+                                    <label for="parentEmail"><i class="fas fa-envelope"></i> Parent Email</label>
+                                    <input type="email" id="parentEmail" name="parent_email" placeholder="parent@email.com">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="emergencyContact"><i class="fas fa-address-book"></i> Emergency Contact</label>
+                                <input type="text" id="emergencyContact" name="emergency_contact" placeholder="Name and phone number">
+                            </div>
+                        </div>
+
+                        <!-- Parent: Personal/Contact -->
+                        <div id="parentPersonalSection" class="form-section hidden">
+                            <h3 class="form-section-title">Personal Information</h3>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="parentFirstName"><i class="fas fa-user"></i> First Name <span class="required-star">*</span></label>
+                                    <input type="text" id="parentFirstName" placeholder="First name" autocomplete="given-name">
+                                </div>
+                                <div class="form-group">
+                                    <label for="parentLastName"><i class="fas fa-user"></i> Last Name <span class="required-star">*</span></label>
+                                    <input type="text" id="parentLastName" placeholder="Last name" autocomplete="family-name">
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="parentPhoneNumber"><i class="fas fa-phone"></i> Phone Number <span class="required-star">*</span></label>
+                                    <input type="tel" id="parentPhoneNumber" name="phone_number_parent" placeholder="e.g. 0244123456" autocomplete="tel">
+                                </div>
+                                <div class="form-group">
+                                    <label for="parentEmailAddress"><i class="fas fa-envelope"></i> Email</label>
+                                    <input type="email" id="parentEmailAddress" name="email_parent" placeholder="parent@email.com" autocomplete="email">
+                                    <small class="form-hint">Optional, but recommended for account verification and recovery.</small>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="parentUsername"><i class="fas fa-at"></i> Username <span class="required-star">*</span></label>
+                                <input type="text" id="parentUsername" name="username_parent" placeholder="Use your phone number as username" autocomplete="username">
+                                <small class="form-hint">You can use your phone number as your username.</small>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="parentPassword"><i class="fas fa-lock"></i> Password <span class="required-star">*</span></label>
+                                    <div class="password-input">
+                                        <input type="password" id="parentPassword" name="password_parent" placeholder="Min. 8 characters" minlength="8" autocomplete="new-password">
+                                        <button type="button" class="toggle-password" id="toggleParentPassword" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="parentConfirmPassword"><i class="fas fa-lock"></i> Confirm Password <span class="required-star">*</span></label>
+                                    <div class="password-input">
+                                        <input type="password" id="parentConfirmPassword" name="confirm_password_parent" placeholder="Confirm your password" minlength="8" autocomplete="new-password">
+                                        <button type="button" class="toggle-password" id="toggleParentConfirmPassword" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="occupation"><i class="fas fa-briefcase"></i> Occupation</label>
+                                    <input type="text" id="occupation" name="occupation" placeholder="Occupation">
+                                </div>
+                                <div class="form-group">
+                                    <label for="address"><i class="fas fa-map-marker-alt"></i> Address</label>
+                                    <input type="text" id="address" name="address" placeholder="Address">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Parent: Communication Preferences -->
+                        <div id="parentPrefsSection" class="form-section hidden">
+                            <h3 class="form-section-title">Communication Preferences</h3>
+                            <div class="form-group">
+                                <label class="checkbox-inline"><input type="checkbox" id="prefEmail" name="prefers_email_notifications" checked> Email Notifications</label>
+                            </div>
+                            <div class="form-group">
+                                <label class="checkbox-inline"><input type="checkbox" id="prefSms" name="prefers_sms_notifications"> SMS Notifications</label>
+                            </div>
+                            <small class="form-hint">Name, contact, and login details are saved on the user account. Guardian ID, occupation, and notification settings stay on the parent record.</small>
+                        </div>
+
+                        <!-- Parent: Link Students -->
+                        <div id="parentLinkSection" class="form-section hidden">
+                            <h3 class="form-section-title">Link Students</h3>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="relationship"><i class="fas fa-link"></i> Relationship</label>
+                                    <select id="relationship" name="relationship">
+                                        <option value="Parent">Parent</option>
+                                        <option value="Mother">Mother</option>
+                                        <option value="Father">Father</option>
+                                        <option value="Guardian">Guardian</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="display:flex;align-items:flex-end;">
+                                    <label class="checkbox-inline" style="margin-bottom:10px;"><input type="checkbox" id="isPrimaryContact" name="is_primary_contact"> Primary Contact</label>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="linkStudentId"><i class="fas fa-id-card"></i> Student ID Number</label>
+                                    <input type="text" id="linkStudentId" name="link_student_id_number" placeholder="Enter student ID number">
+                                </div>
+                                <div class="form-group">
+                                    <label for="linkStudentEmail"><i class="fas fa-envelope"></i> Student Email</label>
+                                    <input type="email" id="linkStudentEmail" name="link_student_email" placeholder="Enter student email">
+                                </div>
+                            </div>
+                            <small class="form-hint">To link a student during registration, enter the exact Student ID number and the student's email address. Leave both blank to skip and link later.</small>
+                        </div>
+
+                        <div class="step-actions">
+                            <button type="button" class="btn btn-secondary-lite" id="backBtn">Back</button>
+                            <button type="submit" class="btn btn-primary btn-login" id="registerBtn">
+                                <span class="btn-txt">Create Account</span>
+                                <span class="btn-loader" style="display: none;"><i class="fas fa-spinner fa-spin"></i></span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <p style="text-align:center;margin-top:16px;">
+                    <a href="./login.html">Back to login</a>
+                </p>
+
+                <div class="login-page-footer">
+                    <p>&copy; 2026 Learning Management System. All rights reserved.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../assets/js/env.js"></script>
+    <script src="../assets/js/config.js"></script>
+    <script src="../assets/js/api.js"></script>
+    <script>
+    (function () {
+        const form = document.getElementById('registerForm');
+        const alertContainer = document.getElementById('alertContainer');
+        const stepVerify = document.getElementById('stepVerify');
+        const stepDetails = document.getElementById('stepDetails');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const backBtn = document.getElementById('backBtn');
+        const registerBtn = document.getElementById('registerBtn');
+        const roleEl = document.getElementById('role');
+        const institutionCodeEl = document.getElementById('institutionCode');
+        const verifiedInfo = document.getElementById('verifiedInfo');
+        const verifiedInfoText = document.getElementById('verifiedInfoText');
+
+        const studentSections = ['studentPersonalSection', 'studentAcademicSection', 'studentGuardianSection'];
+        const parentSections = ['parentPersonalSection', 'parentPrefsSection', 'parentLinkSection'];
+
+        function showAlert(message, type) {
+            alertContainer.innerHTML = '';
+            if (!message) return;
+            const div = document.createElement('div');
+            div.className = 'alert alert-' + (type || 'info');
+            div.textContent = message;
+            alertContainer.appendChild(div);
+        }
+
+        function setLoading(btn, loading) {
+            if (!btn) return;
+            btn.disabled = !!loading;
+            const txt = btn.querySelector('.btn-txt');
+            const loader = btn.querySelector('.btn-loader');
+            if (txt) txt.style.display = loading ? 'none' : '';
+            if (loader) loader.style.display = loading ? 'inline-block' : 'none';
+        }
+
+        function bindToggle(buttonId, inputId) {
+            const btn = document.getElementById(buttonId);
+            const input = document.getElementById(inputId);
+            if (!btn || !input) return;
+            btn.addEventListener('click', function () {
+                const isHidden = input.type === 'password';
+                input.type = isHidden ? 'text' : 'password';
+                const icon = btn.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('fa-eye', !isHidden);
+                    icon.classList.toggle('fa-eye-slash', isHidden);
+                }
+                btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+            });
+        }
+
+        bindToggle('togglePassword', 'password');
+        bindToggle('toggleConfirmPassword', 'confirmPassword');
+        bindToggle('toggleParentPassword', 'parentPassword');
+        bindToggle('toggleParentConfirmPassword', 'parentConfirmPassword');
+
+        function setSectionVisible(ids, visible) {
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('hidden', !visible);
+            });
+        }
+
+        function setInputEnabled(containerId, enabled) {
+            const el = document.getElementById(containerId);
+            if (!el) return;
+            el.querySelectorAll('input, select, textarea, button').forEach(control => {
+                if (control.id === 'backBtn' || control.id === 'registerBtn') return;
+                control.disabled = !enabled;
+            });
+        }
+
+        function resetDetails() {
+            setSectionVisible(studentSections, false);
+            setSectionVisible(parentSections, false);
+            setInputEnabled('stepDetails', false);
+            stepDetails.classList.add('hidden');
+            stepVerify.classList.remove('hidden');
+            verifiedInfo.classList.add('hidden');
+            verifiedInfoText.textContent = '';
+            const classSelect = document.getElementById('classId');
+            classSelect.innerHTML = '<option value="">Select class</option>';
+        }
+
+        function applyRoleUI(role) {
+            const isStudent = role === 'student';
+            setSectionVisible(studentSections, isStudent);
+            setSectionVisible(parentSections, !isStudent);
+            setInputEnabled('studentPersonalSection', isStudent);
+            setInputEnabled('studentAcademicSection', isStudent);
+            setInputEnabled('studentGuardianSection', isStudent);
+            setInputEnabled('parentPersonalSection', !isStudent);
+            setInputEnabled('parentPrefsSection', !isStudent);
+            setInputEnabled('parentLinkSection', !isStudent);
+
+            // Student requireds
+            document.getElementById('firstName').required = isStudent;
+            document.getElementById('lastName').required = isStudent;
+            document.getElementById('email').required = isStudent;
+            document.getElementById('password').required = isStudent;
+            document.getElementById('confirmPassword').required = isStudent;
+            document.getElementById('username').required = isStudent;
+
+            // Parent requireds
+            document.getElementById('parentFirstName').required = !isStudent;
+            document.getElementById('parentLastName').required = !isStudent;
+            document.getElementById('parentPhoneNumber').required = !isStudent;
+            document.getElementById('parentEmailAddress').required = false; // optional per spec (recommended)
+            document.getElementById('parentUsername').required = !isStudent;
+            document.getElementById('parentPassword').required = !isStudent;
+            document.getElementById('parentConfirmPassword').required = !isStudent;
+
+            if (isStudent) {
+                document.getElementById('username').value = 'Auto-generated';
+            }
+        }
+
+        function populateClasses(classes) {
+            const select = document.getElementById('classId');
+            select.innerHTML = '<option value="">Select class</option>';
+            (classes || []).forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = String(item.class_id);
+                const label = [item.class_name, item.section].filter(Boolean).join(' - ');
+                opt.textContent = label || item.class_code || ('Class #' + item.class_id);
+                select.appendChild(opt);
+            });
+        }
+
+        async function verifyInstitution() {
+            const institutionCode = institutionCodeEl.value.trim();
+            const role = roleEl.value;
+            if (!institutionCode) {
+                showAlert('Institution code is required.', 'danger');
+                institutionCodeEl.focus();
+                return;
+            }
+
+            setLoading(verifyBtn, true);
+            showAlert('Verifying institution...', 'info');
+            try {
+                const response = await API.post(API_ENDPOINTS.AUTH_REGISTER_OPTIONS, {
+                    institution_code: institutionCode,
+                    role: role
+                });
+                const data = response?.data || response || {};
+                if (!data.registration_enabled) {
+                    showAlert((data.role === 'parent' ? 'Parent' : 'Student') + ' self-registration is not enabled for this institution.', 'danger');
+                    return;
+                }
+
+                applyRoleUI(role);
+                populateClasses(data.classes || []);
+                verifiedInfoText.textContent = (data.institution?.institution_name || 'Institution verified') + ' (' + (data.institution?.institution_code || institutionCode) + ')';
+                verifiedInfo.classList.remove('hidden');
+                stepVerify.classList.add('hidden');
+                stepDetails.classList.remove('hidden');
+                showAlert('', '');
+            } catch (error) {
+                showAlert(error?.message || 'Unable to verify institution code.', 'danger');
+            } finally {
+                setLoading(verifyBtn, false);
+            }
+        }
+
+        verifyBtn.addEventListener('click', verifyInstitution);
+
+        backBtn.addEventListener('click', function () {
+            resetDetails();
+            showAlert('', '');
+        });
+
+        roleEl.addEventListener('change', function () {
+            if (!stepDetails.classList.contains('hidden')) {
+                resetDetails();
+            }
+        });
+        institutionCodeEl.addEventListener('input', function () {
+            if (!stepDetails.classList.contains('hidden')) {
+                resetDetails();
+            }
+        });
+
+        // Default parent username convenience
+        document.getElementById('parentPhoneNumber').addEventListener('input', function () {
+            const usernameInput = document.getElementById('parentUsername');
+            if (!usernameInput.dataset.touched) {
+                usernameInput.value = this.value.replace(/\s+/g, '');
+            }
+        });
+        document.getElementById('parentUsername').addEventListener('input', function () {
+            this.dataset.touched = '1';
+        });
+
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (stepDetails.classList.contains('hidden')) {
+                await verifyInstitution();
+                return;
+            }
+
+            const role = roleEl.value;
+            applyRoleUI(role); // ensure correct requireds
+
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+
+            let payload = {
+                institution_code: institutionCodeEl.value.trim(),
+                role: role
+            };
+
+            if (role === 'student') {
+                const password = document.getElementById('password').value;
+                const confirm = document.getElementById('confirmPassword').value;
+                if (password !== confirm) {
+                    showAlert('Passwords do not match.', 'danger');
+                    document.getElementById('confirmPassword').focus();
+                    return;
+                }
+                payload.first_name = document.getElementById('firstName').value.trim();
+                payload.last_name = document.getElementById('lastName').value.trim();
+                payload.email = document.getElementById('email').value.trim();
+                payload.username = ''; // auto-generate server-side
+                payload.password = password;
+                payload.gender = document.getElementById('gender').value;
+                payload.date_of_birth = document.getElementById('dateOfBirth').value;
+                payload.phone_number = document.getElementById('phoneNumber').value.trim();
+                payload.class_id = document.getElementById('classId').value;
+                payload.parent_name = document.getElementById('parentName').value.trim();
+                payload.parent_phone = document.getElementById('parentPhone').value.trim();
+                payload.parent_email = document.getElementById('parentEmail').value.trim();
+                payload.emergency_contact = document.getElementById('emergencyContact').value.trim();
+            } else {
+                const password = document.getElementById('parentPassword').value;
+                const confirm = document.getElementById('parentConfirmPassword').value;
+                if (password !== confirm) {
+                    showAlert('Passwords do not match.', 'danger');
+                    document.getElementById('parentConfirmPassword').focus();
+                    return;
+                }
+                payload.first_name = document.getElementById('parentFirstName').value.trim();
+                payload.last_name = document.getElementById('parentLastName').value.trim();
+                payload.phone_number = document.getElementById('parentPhoneNumber').value.trim();
+                payload.email = document.getElementById('parentEmailAddress').value.trim();
+                payload.username = document.getElementById('parentUsername').value.trim() || payload.phone_number.replace(/\s+/g, '');
+                payload.password = password;
+                payload.occupation = document.getElementById('occupation').value.trim();
+                payload.address = document.getElementById('address').value.trim();
+                payload.prefers_email_notifications = document.getElementById('prefEmail').checked ? 1 : 0;
+                payload.prefers_sms_notifications = document.getElementById('prefSms').checked ? 1 : 0;
+                payload.relationship = document.getElementById('relationship').value;
+                payload.is_primary_contact = document.getElementById('isPrimaryContact').checked ? 1 : 0;
+                payload.link_student_id_number = document.getElementById('linkStudentId').value.trim();
+                payload.link_student_email = document.getElementById('linkStudentEmail').value.trim();
+            }
+
+            setLoading(registerBtn, true);
+            showAlert('Creating account...', 'info');
+            try {
+                const response = await AuthAPI.register(payload);
+                const data = response?.data || response || {};
+                showAlert(data.message || 'Registration completed.', 'success');
+                if (data.requires_verification) {
+                    form.reset();
+                    resetDetails();
+                } else {
+                    window.location.href = './login.html';
+                }
+            } catch (error) {
+                showAlert(error?.message || 'Registration failed.', 'danger');
+            } finally {
+                setLoading(registerBtn, false);
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

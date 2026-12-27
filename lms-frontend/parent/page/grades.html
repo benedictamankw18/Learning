@@ -1,6 +1,99 @@
-<div class="card">
-  <div class="card-header"><h3><i class="fas fa-star"></i> Grades</h3></div>
-  <div class="card-body">
-    <p>View recent grades and historical performance.</p>
+<style>
+  .pg-root { --pg-border:#e2e8f0; --pg-muted:#64748b; --pg-ink:#0f172a; color:var(--pg-ink); }
+  .pg-shell { display:grid; gap:1rem; }
+  .pg-card,.pg-panel { background:#fff; border:1px solid var(--pg-border); border-radius:14px; box-shadow:0 1px 2px rgba(15,23,42,.04); }
+  .pg-hero { padding:1.35rem 1.5rem; border-color:#dbeafe; background:linear-gradient(135deg,#fff 0%,#eff6ff 100%); }
+  .pg-hero h1 { margin:0; font-size:clamp(1.35rem,2.6vw,2rem); letter-spacing:-.02em; }
+  .pg-hero p { margin:.45rem 0 0; color:#475569; }
+  .pg-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto auto; align-items:end; gap:.8rem; padding:1rem; }
+  .pg-field { display:grid; gap:.4rem; }
+  .pg-field label { color:#334155; font-size:.82rem; font-weight:700; }
+  .pg-field select,.pg-button { min-height:42px; padding:.65rem .8rem; border:1px solid #dbe3ee; border-radius:9px; background:#fff; color:#334155; font:inherit; }
+  .pg-button { cursor:pointer; font-size:.88rem; font-weight:700; }
+  .pg-button.primary { color:#fff; background:#2563eb; border-color:#2563eb; }
+  .pg-status { min-height:1.35rem; padding:0 1rem 1rem; color:var(--pg-muted); font-size:.9rem; }
+  .pg-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; }
+  .pg-stat { padding:1rem; }
+  .pg-stat .label { color:var(--pg-muted); font-size:.76rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+  .pg-stat .value { display:block; margin:.4rem 0; font-size:1.7rem; font-weight:800; }
+  .pg-stat .meta { color:var(--pg-muted); font-size:.84rem; }
+  .pg-grid { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,.9fr); gap:1rem; align-items:start; }
+  .pg-panel { overflow:hidden; }
+  .pg-panel-head { padding:1rem 1.1rem; border-bottom:1px solid var(--pg-border); }
+  .pg-panel-head h2 { margin:0; font-size:1rem; }
+  .pg-panel-head p { margin:.3rem 0 0; color:var(--pg-muted); font-size:.85rem; }
+  .pg-table-wrap { overflow:auto; padding:.25rem 1rem 1rem; }
+  .pg-table { width:100%; min-width:540px; border-collapse:collapse; }
+  .pg-table th,.pg-table td { padding:.72rem .65rem; border-bottom:1px solid var(--pg-border); text-align:left; vertical-align:top; }
+  .pg-table th { color:#475569; background:#f8fafc; font-size:.75rem; letter-spacing:.05em; text-transform:uppercase; }
+  .pg-table tr[data-year] { cursor:pointer; }
+  .pg-table tr[data-year]:hover td { background:#f8fafc; }
+  .pg-badge { display:inline-block; padding:.25rem .55rem; border-radius:999px; background:#eff6ff; color:#1d4ed8; font-size:.78rem; font-weight:700; }
+  .pg-empty { padding:1.2rem; color:var(--pg-muted); text-align:center; }
+  .pg-chart { height:280px; padding:1rem; }
+  @media(max-width:900px) { .pg-controls { grid-template-columns:repeat(2,minmax(0,1fr)); } .pg-grid { grid-template-columns:1fr; } }
+  @media(max-width:560px) { .pg-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .pg-controls { grid-template-columns:1fr; } .pg-hero { padding:1.1rem; } }
+  @media print { .pg-controls,.pg-status { display:none!important; } .pg-card,.pg-panel { box-shadow:none; break-inside:avoid; } }
+</style>
+
+<div class="pg-root" id="parentGradesPageRoot">
+  <div class="pg-shell">
+    <section class="pg-card pg-hero">
+      <h1><i class="fas fa-chart-column"></i> Grades</h1>
+      <p>Review your child's recent subject results and historical term performance.</p>
+    </section>
+
+    <section class="pg-card">
+      <div class="pg-controls">
+        <div class="pg-field">
+          <label for="pgChild">Child</label>
+          <select id="pgChild"><option value="">Loading children...</option></select>
+        </div>
+        <div class="pg-field">
+          <label for="pgYear">Academic year</label>
+          <select id="pgYear"><option value="">Loading years...</option></select>
+        </div>
+        <div class="pg-field">
+          <label for="pgSemester">Semester</label>
+          <select id="pgSemester"><option value="">Select a year first</option></select>
+        </div>
+        <button class="pg-button primary" type="button" id="pgRefresh"><i class="fas fa-rotate"></i> Refresh</button>
+        <button class="pg-button" type="button" id="pgPrint"><i class="fas fa-print"></i> Print</button>
+      </div>
+      <div class="pg-status" id="pgStatus" role="status" aria-live="polite">Loading linked children and grade history...</div>
+    </section>
+
+    <section class="pg-stats" aria-label="Selected term summary">
+      <article class="pg-card pg-stat"><div class="label">Term average</div><strong class="value" id="pgAverage">--</strong><div class="meta">Published subject results</div></article>
+      <article class="pg-card pg-stat"><div class="label">Overall grade</div><strong class="value" id="pgGrade">--</strong><div class="meta">School grade scale</div></article>
+      <article class="pg-card pg-stat"><div class="label">Class rank</div><strong class="value" id="pgRank">--</strong><div class="meta">If provided on the report</div></article>
+      <article class="pg-card pg-stat"><div class="label">Attendance</div><strong class="value" id="pgAttendance">--</strong><div class="meta">Attendance recorded this term</div></article>
+    </section>
+
+    <section class="pg-grid">
+      <article class="pg-panel">
+        <header class="pg-panel-head"><h2><i class="fas fa-list-check"></i> Subject grades</h2><p id="pgSubjectSubtitle">Select a child and term to view results.</p></header>
+        <div class="pg-table-wrap">
+          <table class="pg-table">
+            <thead><tr><th>Subject</th><th>Total score</th><th>Percentage</th><th>Grade</th><th>Remark</th></tr></thead>
+            <tbody id="pgSubjectRows"><tr><td colspan="5"><div class="pg-empty">Select a child to load grades.</div></td></tr></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="pg-panel">
+        <header class="pg-panel-head"><h2><i class="fas fa-chart-line"></i> Historical performance</h2><p>Published report averages over time.</p></header>
+        <div class="pg-chart"><canvas id="pgTrend"></canvas><div class="pg-empty" id="pgTrendEmpty">Historical data will appear here.</div></div>
+      </article>
+    </section>
+
+    <section class="pg-panel">
+      <header class="pg-panel-head"><h2><i class="fas fa-clock-rotate-left"></i> Report history</h2><p>Choose a past term to inspect its subject grades.</p></header>
+      <div class="pg-table-wrap">
+        <table class="pg-table">
+          <thead><tr><th>Academic year / semester</th><th>Average</th><th>Grade</th><th>Class rank</th><th>Attendance</th></tr></thead>
+          <tbody id="pgHistoryRows"><tr><td colspan="5"><div class="pg-empty">No report history loaded.</div></td></tr></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </div>

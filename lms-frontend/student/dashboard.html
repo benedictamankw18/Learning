@@ -319,7 +319,7 @@
             <div class="card fade-in-up">
               <div class="card-header">
                 <h3><i class="fas fa-star"></i> Recent Grades</h3>
-                <a href="#" class="btn btn-sm btn-outline">View All</a>
+                <a href="#grades" class="btn btn-sm btn-outline">View All</a>
               </div>
               <div class="card-body p-0">
                 <div class="grades-list" id="recentGrades">
@@ -349,7 +349,7 @@
                 <h3>
                   <i class="fas fa-clipboard-list"></i> Pending Assignments
                 </h3>
-                <a href="#" class="btn btn-sm btn-outline">View All</a>
+                <a href="#assignments" class="btn btn-sm btn-outline">View All</a>
               </div>
               <div class="card-body p-0">
                 <div class="assignments-list" id="pendingAssignmentsList">
@@ -396,15 +396,15 @@
             </div>
           </div>
 
-          <!-- My Courses -->
+          <!-- My Subjects -->
           <div class="card mt-2 fade-in-up">
             <div class="card-header">
-              <h3><i class="fas fa-book-reader"></i> My Courses</h3>
+              <h3><i class="fas fa-book-reader"></i> My Subjects</h3>
             </div>
             <div class="card-body">
               <div class="courses-grid" id="coursesGrid">
                 <div style="color: var(--text-secondary); padding: 0.5rem 0">
-                  Loading courses...
+                  Loading subjects...
                 </div>
               </div>
             </div>
@@ -477,6 +477,7 @@
     <script src="./js/timetable.js"></script>
     <script src="./js/course-materials.js"></script>
     <script src="../common/js/calendar.js"></script>
+    <script src="../assets/js/active-sessions.js"></script>
     <script src="./js/myprofile.js"></script>
     <script src="./js/grades.js"></script>
     <script src="./js/announcements.js?v=20260505"></script>
@@ -508,7 +509,7 @@
           if (match) match.classList.add("active");
         }
 
-        async function loadPage(page) {
+        async function loadPage(page, query) {
           if (!dynamicSection) return;
           if (!page || page === "dashboard") {
             document
@@ -550,7 +551,9 @@
                       page.slice(1).replace(/-/g, " ");
             setActiveNav(page);
             document.dispatchEvent(
-              new CustomEvent("page:loaded", { detail: { page } }),
+              new CustomEvent("page:loaded", {
+                detail: { page, query: query || "" },
+              }),
             );
           } catch (err) {
             dynamicSection.innerHTML = `<div class="card"><div class="card-body"><p>Page not available: ${page}</p></div></div>`;
@@ -562,9 +565,10 @@
             e.preventDefault();
             const page = item.getAttribute("data-page");
             if (!page) return;
-            const current = window.location.hash.replace("#", "");
-            if (current === page) {
-              loadPage(page);
+            const currentHash = window.location.hash.replace(/^#/, "");
+            const currentParts = currentHash.split("?");
+            if (currentParts[0] === page) {
+              loadPage(page, currentParts.slice(1).join("?"));
             } else {
               window.location.hash = `#${page}`;
             }
@@ -572,14 +576,17 @@
         });
 
         function handleHashChange() {
-          const hash = window.location.hash.replace("#", "");
+          const hash = window.location.hash.replace(/^#/, "");
+          const parts = hash.split("?");
+          const page = parts[0];
+          const query = parts.slice(1).join("?");
           const normalized =
-            hash === "schedule"
+            page === "schedule"
               ? "timetable"
-              : hash === "resources"
+              : page === "resources"
                 ? "course-materials"
-                : hash;
-          loadPage(normalized || "dashboard");
+                : page;
+          loadPage(normalized || "dashboard", query);
         }
 
         window.addEventListener("hashchange", handleHashChange);

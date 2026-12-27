@@ -69,12 +69,12 @@
                     <div class="form-group">
                         <label for="smtp_host">SMTP Host *</label>
                         <input type="text" id="smtp_host" name="smtp_host" placeholder="smtp.example.com" required>
-                        <small class="form-text">Your SMTP server hostname</small>
+                        <small class="form-text">Your SMTP server hostname. Keep SMTP username and password in the API environment configuration.</small>
                     </div>
                     
                     <div class="form-group">
                         <label for="smtp_port">SMTP Port *</label>
-                        <input type="number" id="smtp_port" name="smtp_port" placeholder="587" required>
+                        <input type="number" id="smtp_port" name="smtp_port" placeholder="587" min="1" max="65535" step="1" required>
                         <small class="form-text">Common ports: 587 (TLS), 465 (SSL), 25</small>
                     </div>
                     

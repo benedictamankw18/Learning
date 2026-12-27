@@ -50,5 +50,11 @@ require_once __DIR__ . '/QuizDescriptionSanitizerTest.php';
 require_once __DIR__ . '/CredentialGeneratorTest.php';
 require_once __DIR__ . '/QuizPreStartBriefingTest.php';
 require_once __DIR__ . '/StaticChecksTest.php';
+require_once __DIR__ . '/NotificationPreferenceTest.php';
+require_once __DIR__ . '/FeatureRegistrationTest.php';
+require_once __DIR__ . '/SystemSettingsTest.php';
+require_once __DIR__ . '/ActiveSessionsTest.php';
+require_once __DIR__ . '/InstitutionStatusAuthTest.php';
+require_once __DIR__ . '/EventEmailServiceTest.php';
 
 exit(runTests());

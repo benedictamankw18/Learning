@@ -195,12 +195,15 @@ const InstitutionSettings = (() => {
 
             // Extract actual settings from nested response.data.data
             const settings = (response.data && response.data.data) ? response.data.data : response.data || {};
-            state.initialSettings = JSON.parse(JSON.stringify(settings));
-            state.currentSettings = JSON.parse(JSON.stringify(settings));
+            const normalized = { ...settings };
+            normalized.date_format = normalizeDateFormat(settings.date_format);
+            normalized.time_format = normalizeTimeFormat(settings.time_format);
+            state.initialSettings = JSON.parse(JSON.stringify(normalized));
+            state.currentSettings = JSON.parse(JSON.stringify(normalized));
             state.dirtyFields.clear();
 
             // Populate form fields
-            populateFormFields(settings);
+            populateFormFields(normalized);
             
             // Clear any existing errors
             hideError();
@@ -213,18 +216,50 @@ const InstitutionSettings = (() => {
         }
     }
 
+    function normalizeDateFormat(value) {
+        const v = String(value || '').trim();
+        const map = {
+            'Y-m-d': 'YYYY-MM-DD',
+            'd/m/Y': 'DD/MM/YYYY',
+            'm/d/Y': 'MM/DD/YYYY',
+            'd-m-Y': 'DD-MM-YYYY',
+            'DD/MM/YYYY': 'DD/MM/YYYY',
+            'MM/DD/YYYY': 'MM/DD/YYYY',
+            'YYYY-MM-DD': 'YYYY-MM-DD',
+            'DD-MM-YYYY': 'DD-MM-YYYY'
+        };
+        return map[v] || 'DD/MM/YYYY';
+    }
+
+    function normalizeTimeFormat(value) {
+        const v = String(value || '').trim();
+        if (v === '12' || v === '24') return v;
+        // Legacy PHP-style defaults map to 24-hour.
+        if (/H/.test(v)) return '24';
+        if (/h|g/i.test(v)) return '12';
+        return '24';
+    }
+
     /**
      * Populate form fields with settings data
      */
     function populateFormFields(settings) {
+        const normalized = { ...settings };
+        if ('date_format' in normalized || normalized.date_format === undefined) {
+            normalized.date_format = normalizeDateFormat(normalized.date_format);
+        }
+        if ('time_format' in normalized || normalized.time_format === undefined) {
+            normalized.time_format = normalizeTimeFormat(normalized.time_format);
+        }
+
         // Text and select fields
-        Object.keys(settings).forEach(key => {
+        Object.keys(normalized).forEach(key => {
             const field = elements.form.elements[key];
             if (field) {
                 if (field.type === 'checkbox') {
-                    field.checked = !!settings[key];
+                    field.checked = !!normalized[key];
                 } else {
-                    field.value = settings[key] || '';
+                    field.value = normalized[key] || '';
                 }
             }
         });
@@ -682,6 +717,15 @@ const InstitutionSettings = (() => {
             state.dirtyFields.clear();
             updateUnsavedIndicator();
             updateSaveButtonState();
+
+            try {
+                if (data.date_format) localStorage.setItem('lms_display_date_format', data.date_format);
+                if (data.time_format) localStorage.setItem('lms_display_time_format', data.time_format);
+                if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
+                    // Refresh cached settings so other scripts on this page see the new formats.
+                    window.InstitutionBanner.getSettings(true).catch(() => {});
+                }
+            } catch (_) {}
 
             // Show success message
             showSuccess('Institution settings saved successfully!');

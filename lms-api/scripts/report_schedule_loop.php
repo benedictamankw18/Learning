@@ -30,6 +30,7 @@ if (!$worker || !is_file($worker)) {
 }
 
 $phpBinary = defined('PHP_BINARY') && PHP_BINARY ? PHP_BINARY : 'php';
+$attendanceWorker = realpath(__DIR__ . '/attendance_reminder_worker.php');
 
 echo '[' . date('Y-m-d H:i:s') . "] Report scheduler loop started (interval {$interval}s)\n";
 
@@ -41,6 +42,14 @@ while (true) {
 
     if ($exitCode !== 0) {
         echo '[' . date('Y-m-d H:i:s') . "] Worker exited with code {$exitCode}\n";
+    }
+
+    if ($attendanceWorker && is_file($attendanceWorker)) {
+        $attendanceCmd = escapeshellarg($phpBinary) . ' ' . escapeshellarg($attendanceWorker);
+        passthru($attendanceCmd, $attendanceExitCode);
+        if ($attendanceExitCode !== 0) {
+            echo '[' . date('Y-m-d H:i:s') . "] Attendance worker exited with code {$attendanceExitCode}\n";
+        }
     }
 
     $elapsed = (int) floor(microtime(true) - $startedAt);

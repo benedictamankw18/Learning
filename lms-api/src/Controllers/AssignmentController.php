@@ -865,6 +865,30 @@ class AssignmentController
 
         $submissionId = $this->repo->submitAssignment($data);
 
+        // Notify the course teacher about the new submission (in-app + email).
+        try {
+            $course = $this->courseRepo->findById((int) $assignment['course_id']);
+            $teacherUserId = (int) ($course['teacher_user_id'] ?? 0);
+            if ($teacherUserId > 0) {
+                $studentName = trim((string) (($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')))
+                    ?: (string) ($user['username'] ?? 'A student');
+                $assignmentTitle = trim((string) ($assignment['title'] ?? 'Assignment'));
+                $this->notificationRepo->create([
+                    'institution_id' => (int) $assignment['institution_id'],
+                    'sender_id' => (int) $user['user_id'],
+                    'user_id' => $teacherUserId,
+                    'target_role' => 'teacher',
+                    'course_id' => (int) $assignment['course_id'],
+                    'title' => 'Assignment Submitted',
+                    'message' => "{$studentName} submitted '{$assignmentTitle}'.",
+                    'notification_type' => 'assignment_submitted',
+                    'link' => '/teacher/dashboard.html#assignments',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            error_log('AssignmentController::submit notification error: ' . $e->getMessage());
+        }
+
         Response::success([
             'message' => 'Assignment submitted successfully',
             'submission_id' => $submissionId

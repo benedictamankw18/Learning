@@ -929,6 +929,9 @@ CREATE TABLE IF NOT EXISTS `users` (
   `gender` varchar(10) DEFAULT NULL,
   `is_super_admin` tinyint(1) DEFAULT 0,
   `is_active` tinyint(1) DEFAULT 1,
+  `is_email_verified` tinyint(1) NOT NULL DEFAULT 1,
+  `email_verification_token_hash` char(64) DEFAULT NULL,
+  `email_verification_expires_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `deleted_at` datetime DEFAULT NULL,
@@ -1563,8 +1566,8 @@ CREATE TABLE IF NOT EXISTS `institution_settings` (
   `grading_system` varchar(150) DEFAULT 'percentage',
   `locale` varchar(10) DEFAULT 'en_US',
   `currency` varchar(10) DEFAULT 'GHS',
-  `date_format` varchar(20) DEFAULT 'Y-m-d',
-  `time_format` varchar(20) DEFAULT 'H:i:s',
+  `date_format` varchar(20) DEFAULT 'DD/MM/YYYY',
+  `time_format` varchar(20) DEFAULT '24',
   `allow_parent_registration` tinyint(1) DEFAULT 1,
   `allow_student_self_enrollment` tinyint(1) DEFAULT 0,
   `require_email_verification` tinyint(1) DEFAULT 1,
@@ -2035,6 +2038,7 @@ DROP TABLE IF EXISTS `password_reset_tokens`;
 CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
   `token_id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
+  `token_type` varchar(30) NOT NULL DEFAULT 'password_reset',
   `token` varchar(100) NOT NULL,
   `expiry_date` datetime NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
@@ -3118,5 +3122,30 @@ CREATE TABLE IF NOT EXISTS `question_versions` (
   KEY `idx_qversion_institution` (`institution_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+--
+-- Table structure for table `user_notification_preferences`
+-- Per-user email / desktop / event notification toggles (create_user_notification_preferences_table.php).
+--
+
+CREATE TABLE IF NOT EXISTS `user_notification_preferences` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `email_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `desktop_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `assignment_submissions` tinyint(1) NOT NULL DEFAULT 1,
+  `attendance_reminders` tinyint(1) NOT NULL DEFAULT 1,
+  `grade_updates` tinyint(1) NOT NULL DEFAULT 1,
+  `schedule_changes` tinyint(1) NOT NULL DEFAULT 1,
+  `assessment_reminders` tinyint(1) NOT NULL DEFAULT 1,
+  `announcements` tinyint(1) NOT NULL DEFAULT 1,
+  `sms_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `system_maintenance` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_user_notification_prefs_user` (`user_id`),
+  CONSTRAINT `fk_user_notification_prefs_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

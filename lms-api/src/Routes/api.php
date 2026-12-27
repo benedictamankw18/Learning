@@ -4,10 +4,13 @@
 // fixerMarker: 2026-11-29 material-preview-libreoffice
 return [
     // Auth routes (Public)
-    // Public self-registration is intentionally disabled. Students are created
-    // by an administrator (or a future invite-based flow) so callers cannot
-    // choose their own role or super-admin flag.
+    // Public parent/student self-registration is enabled only when the target
+    // institution's feature setting allows the requested role.
     'POST /auth/login' => ['controller' => 'AuthController', 'method' => 'login', 'auth' => false],
+    'POST /auth/register/options' => ['controller' => 'AuthController', 'method' => 'registrationOptions', 'auth' => false],
+    'POST /auth/register' => ['controller' => 'AuthController', 'method' => 'register', 'auth' => false],
+    'POST /auth/verify-email' => ['controller' => 'AuthController', 'method' => 'verifyEmail', 'auth' => false],
+    'POST /auth/resend-email-verification' => ['controller' => 'AuthController', 'method' => 'resendEmailVerification', 'auth' => false],
     'POST /auth/refresh' => ['controller' => 'AuthController', 'method' => 'refresh', 'auth' => false],
     'POST /auth/forgot-password' => ['controller' => 'AuthController', 'method' => 'forgotPassword', 'auth' => false],
     'POST /auth/reset-password' => ['controller' => 'AuthController', 'method' => 'resetPassword', 'auth' => false],
@@ -19,6 +22,9 @@ return [
     'GET /auth/me' => ['controller' => 'AuthController', 'method' => 'me', 'auth' => true],
     'POST /auth/logout' => ['controller' => 'AuthController', 'method' => 'logout', 'auth' => false],
     'POST /auth/change-password' => ['controller' => 'AuthController', 'method' => 'changePassword', 'auth' => true],
+    'GET /auth/sessions' => ['controller' => 'AuthController', 'method' => 'getSessions', 'auth' => true],
+    'DELETE /auth/sessions/{id}' => ['controller' => 'AuthController', 'method' => 'revokeSession', 'auth' => true],
+    'POST /auth/sessions/revoke-others' => ['controller' => 'AuthController', 'method' => 'revokeOtherSessions', 'auth' => true],
 
     // Dashboard routes (Protected)
     'GET /dashboard/superadmin' => ['controller' => 'DashboardController', 'method' => 'superAdminStats', 'auth' => true],
@@ -103,6 +109,8 @@ return [
     'GET /notifications' => ['controller' => 'NotificationController', 'method' => 'index', 'auth' => true],
     'GET /notifications/summary' => ['controller' => 'NotificationController', 'method' => 'getSummary', 'auth' => true],
     'GET /notifications/unread-count' => ['controller' => 'NotificationController', 'method' => 'getUnreadCount', 'auth' => true],
+    'GET /notification-preferences' => ['controller' => 'NotificationController', 'method' => 'getPreferences', 'auth' => true],
+    'PUT /notification-preferences' => ['controller' => 'NotificationController', 'method' => 'updatePreferences', 'auth' => true],
     'GET /notifications/{uuid}' => ['controller' => 'NotificationController', 'method' => 'show', 'auth' => true],
     'POST /notifications' => ['controller' => 'NotificationController', 'method' => 'create', 'auth' => true],
     'PUT /notifications/read-all' => ['controller' => 'NotificationController', 'method' => 'markAllAsRead', 'auth' => true],

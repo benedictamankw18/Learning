@@ -308,7 +308,25 @@ class NotificationRepository
         }
         $stmt->execute();
 
-        return (int) $this->db->lastInsertId();
+        $notificationId = (int) $this->db->lastInsertId();
+
+        // Best-effort email alert for event notifications, respecting global and
+        // per-user preferences. Never fail the originating action if email fails.
+        try {
+            (new \App\Services\EventEmailService())->dispatch([
+                'notification_type' => $notificationType,
+                'title' => $title,
+                'message' => $message,
+                'link' => $link,
+                'user_id' => $userId,
+                'target_role' => $targetRole,
+                'institution_id' => $institutionId,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('Notification email dispatch error: ' . $e->getMessage());
+        }
+
+        return $notificationId;
     }
 
     /**

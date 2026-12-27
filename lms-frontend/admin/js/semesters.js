@@ -11,7 +11,7 @@
     function val(id){const e=el(id); return e?e.value.trim():''}
     function setVal(id,v){const e=el(id); if(e) e.value = v ?? ''}
     function toast(m,t){ if(window.showToast) window.showToast(m,t); else console.log(m); }
-    function confirm_(t,m,ok){ if(window.showModal) window.showModal(t,m,ok); else { if(confirm(t+'\n'+m)) ok(); } }
+    async function confirm_(t,m,ok){ if(window.showConfirmModal){ const r = await window.showConfirmModal({title:t,message:m}); if(r && ok) ok(); return r; } if(window.showModal){ return new Promise(resolve=>{ window.showModal(t,m,()=>{ if(ok) ok(); resolve(true); }); }); } return false; }
 
     function setup(){
         el('addSemesterBtn')?.addEventListener('click', ()=>openModal());

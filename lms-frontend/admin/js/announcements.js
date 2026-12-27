@@ -47,14 +47,16 @@
     }
   }
 
-  function confirmAction(title, message, onConfirm) {
+  async function confirmAction(title, message, onConfirm) {
+    if (window.showConfirmModal) {
+      const ok = await window.showConfirmModal({ title: title, message: message });
+      if (ok && onConfirm) onConfirm();
+      return ok;
+    }
     if (window.showModal) {
-      window.showModal(title, message, onConfirm);
-      return;
+      return new Promise(resolve => { window.showModal(title, message, () => { if (onConfirm) onConfirm(); resolve(true); }); });
     }
-    if (window.confirm(title + '\n' + message)) {
-      onConfirm();
-    }
+    return false;
   }
 
   function bindEvents() {

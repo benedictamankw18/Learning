@@ -5,6 +5,7 @@ namespace App\Services;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\SMTP;
+use App\Repositories\SystemSettingsRepository;
 
 class EmailService
 {
@@ -18,28 +19,45 @@ class EmailService
     public function __construct()
     {
         $this->mailer = new PHPMailer(true);
+        try {
+            $settings = (new SystemSettingsRepository())->getSettings();
+        } catch (\Throwable $e) {
+            error_log('Unable to load stored email settings; using environment configuration: ' . $e->getMessage());
+            $settings = [];
+        }
+        $mailHost = trim((string) ($settings['smtp_host'] ?? ''));
+        if ($mailHost === '') {
+            $mailHost = (string) ($_ENV['MAIL_HOST'] ?? '');
+        }
+        $mailUser = (string) ($_ENV['MAIL_USERNAME'] ?? '');
+        $mailPass = (string) ($_ENV['MAIL_PASSWORD'] ?? '');
+        $mailPort = (int) ($settings['smtp_port'] ?? 0);
+        if ($mailPort < 1 || $mailPort > 65535) {
+            $mailPort = (int) ($_ENV['MAIL_PORT'] ?? 0);
+        }
+        $mailEncryption = strtolower((string) ($_ENV['MAIL_ENCRYPTION'] ?? ''));
+        $fromAddress = trim((string) ($settings['from_address'] ?? ''));
+        if (filter_var($fromAddress, FILTER_VALIDATE_EMAIL) === false) {
+            $fromAddress = (string) ($_ENV['MAIL_FROM_ADDRESS'] ?? '');
+        }
+        $fromName = (string) ($_ENV['MAIL_FROM_NAME'] ?? 'LMS System');
 
         // Optional HTTPS API driver (works when hosting blocks outbound SMTP ports).
         $this->driver = strtolower(trim((string) ($_ENV['MAIL_DRIVER'] ?? '')));
         if ($this->driver === 'resend') {
             // RESEND_API_KEY is preferred; fall back to MAIL_PASSWORD for existing Resend SMTP configs.
             $apiKey = trim((string) ($_ENV['RESEND_API_KEY'] ?? $_ENV['MAIL_PASSWORD'] ?? ''));
-            $fromAddress = trim((string) ($_ENV['MAIL_FROM_ADDRESS'] ?? ''));
             $this->resendApiKey = $apiKey;
             $this->fromAddress = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
                 ? $fromAddress
                 : 'noreply@lms.com';
-            $this->fromName = trim((string) ($_ENV['MAIL_FROM_NAME'] ?? 'LMS System'));
+            $this->fromName = trim($fromName);
             $this->enabled = $apiKey !== '' && filter_var($fromAddress, FILTER_VALIDATE_EMAIL);
             if (!$this->enabled) {
-                error_log('Resend email driver is disabled. Set MAIL_DRIVER=resend, RESEND_API_KEY (or MAIL_PASSWORD) and a valid MAIL_FROM_ADDRESS.');
+                error_log('Resend email driver is disabled. Configure MAIL_DRIVER=resend, an API key, and a valid sender address in System Settings or the API environment.');
             }
             return;
         }
-
-        $mailHost = $_ENV['MAIL_HOST'] ?? '';
-        $mailUser = $_ENV['MAIL_USERNAME'] ?? '';
-        $mailPass = $_ENV['MAIL_PASSWORD'] ?? '';
 
         // Enable if Gmail credentials are set, or if a mail host is configured (for MailHog/local)
         $hasGmail = !empty($mailUser) && !empty($mailPass);
@@ -47,23 +65,26 @@ class EmailService
         $this->enabled = $hasGmail || $hasHost;
 
         if ($this->enabled) {
-            $this->configure();
+            $this->configure($mailHost, $mailUser, $mailPass, $mailPort, $mailEncryption, $fromAddress, $fromName);
         }
     }
 
     /**
      * Configure PHPMailer with environment settings
      */
-    private function configure(): void
+    private function configure(
+        string $mailHost,
+        string $mailUser,
+        string $mailPass,
+        int $mailPort,
+        string $mailEncryption,
+        string $fromAddress,
+        string $fromName
+    ): void
     {
         try {
             // Server settings
             $this->mailer->isSMTP();
-            $mailHost = $_ENV['MAIL_HOST'] ?? '';
-            $mailUser = $_ENV['MAIL_USERNAME'] ?? '';
-            $mailPass = $_ENV['MAIL_PASSWORD'] ?? '';
-            $mailPort = (int) ($_ENV['MAIL_PORT'] ?? 0);
-            $mailEncryption = strtolower($_ENV['MAIL_ENCRYPTION'] ?? '');
 
             // Prefer Gmail if credentials are provided
             if (!empty($mailUser) && !empty($mailPass)) {
@@ -88,17 +109,15 @@ class EmailService
                 $this->mailer->Host = $mailHost ?: 'mailhog';
                 $this->mailer->SMTPAuth = false;
                 $this->mailer->SMTPSecure = false;
-                if ($mailEncryption === 'tls') {
+                if ($mailEncryption === 'tls' || $mailPort === 587) {
                     $this->mailer->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                } elseif ($mailEncryption === 'ssl') {
+                } elseif ($mailEncryption === 'ssl' || $mailPort === 465) {
                     $this->mailer->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
                 }
                 $this->mailer->Port = $mailPort ?: 1025;
             }
 
             // Default sender
-            $fromAddress = $_ENV['MAIL_FROM_ADDRESS'] ?? 'noreply@lms.com';
-            $fromName = $_ENV['MAIL_FROM_NAME'] ?? 'LMS System';
             if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
                 // Fallback to a safe default
                 if (!empty($mailUser) && filter_var($mailUser, FILTER_VALIDATE_EMAIL)) {
@@ -213,6 +232,39 @@ class EmailService
             . "If you didn't request this, please ignore this email.\n\n"
             . "If you don't see this email in your inbox, check your spam or junk folder.\n\n"
             . "Best regards,\nLMS Team";
+
+        return $this->send($to, $subject, $body, $name, $altBody);
+    }
+
+    public function sendAccountInvitationEmail(
+        string $to,
+        string $name,
+        string $username,
+        string $invitationToken,
+        string $invitedBy
+    ): bool {
+        $invitationLink = rtrim((string) ($_ENV['FRONTEND_URL'] ?? 'http://localhost:8080'), '/')
+            . '/auth/reset-password.html?token=' . urlencode($invitationToken) . '&invitation=1';
+        $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $safeUsername = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
+        $safeInvitedBy = htmlspecialchars($invitedBy, ENT_QUOTES, 'UTF-8');
+        $subject = 'You are invited to join the LMS';
+        $body = "
+            <p>Hi <strong>{$safeName}</strong>,</p>
+            <p>{$safeInvitedBy} created an LMS account for you.</p>
+            <p><strong>Username:</strong> {$safeUsername}</p>
+            <p>Choose your password and activate your account using this link:</p>
+            <p><a href=\"{$invitationLink}\">Accept invitation</a></p>
+            <p>This link expires in 24 hours and can only be used once.</p>
+            <p>If you were not expecting this invitation, you can ignore this email.</p>
+        ";
+        $altBody = "Hi {$name},\n\n"
+            . "{$invitedBy} created an LMS account for you.\n"
+            . "Username: {$username}\n\n"
+            . "Choose your password and activate your account using this link:\n"
+            . "{$invitationLink}\n\n"
+            . "This link expires in 24 hours and can only be used once.\n"
+            . "If you were not expecting this invitation, you can ignore this email.";
 
         return $this->send($to, $subject, $body, $name, $altBody);
     }
@@ -692,8 +744,8 @@ HTML;
             return [
                 'success' => true,
                 'message' => 'SMTP connection successful',
-                'host' => $_ENV['MAIL_HOST'],
-                'port' => $_ENV['MAIL_PORT']
+                'host' => $this->mailer->Host,
+                'port' => $this->mailer->Port
             ];
         } catch (Exception $e) {
             return [

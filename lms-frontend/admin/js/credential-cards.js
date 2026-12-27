@@ -271,7 +271,7 @@
     const rows = Array.isArray(config?.rows) ? config.rows : [];
     if (!rows.length) {
       if (window.showToast) window.showToast('No records available for credential cards.', 'warning');
-      else alert('No records available for credential cards.');
+      else if (window.showAlertModal) { window.showAlertModal('No records available for credential cards.', 'Notice'); }
       return;
     }
 
@@ -343,7 +343,7 @@
     const win = window.open('', '_blank');
     if (!win) {
       if (window.showToast) window.showToast('Popup blocked. Allow popups to generate credential cards.', 'warning');
-      else alert('Popup blocked. Allow popups to generate credential cards.');
+      else if (window.showAlertModal) { window.showAlertModal('Popup blocked. Allow popups to generate credential cards.', 'Popup Blocked'); }
       return;
     }
     win.document.open();

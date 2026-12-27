@@ -4,6 +4,9 @@
 
 let studentNotificationPollTimer = null;
 const STUDENT_NOTIFICATION_POLL_MS = 30000;
+let dashboardSubjectBanners = {};
+let dashboardDefaultBannerUrl = '';
+let dashboardBannerDataPromise = null;
 
 /**
  * Initialize dashboard
@@ -518,7 +521,10 @@ async function loadDashboardData() {
     const statsGrid = document.querySelector('.stats-grid');
     if (statsGrid) statsGrid.classList.add('stats-loading');
     try {
-        const response = await DashboardAPI.getStudentStats();
+        const [response] = await Promise.all([
+            DashboardAPI.getStudentStats(),
+            loadDashboardBannerData()
+        ]);
 
         if (response && response.data) {
             updateStatistics(response.data);
@@ -529,6 +535,58 @@ async function loadDashboardData() {
     } finally {
         if (statsGrid) statsGrid.classList.remove('stats-loading');
     }
+}
+
+async function loadDashboardBannerData() {
+    if (!dashboardBannerDataPromise) {
+        dashboardBannerDataPromise = Promise.all([
+            (async () => {
+                try {
+                    if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
+                        const settings = await window.InstitutionBanner.getSettings();
+                        const bannerUrl = settings && settings.banner_url ? settings.banner_url : '';
+                        return (window.InstitutionBanner.resolveAssetUrl
+                            ? window.InstitutionBanner.resolveAssetUrl(bannerUrl)
+                            : bannerUrl) || (window.InstitutionBanner.getFallbackBannerUrl
+                            ? window.InstitutionBanner.getFallbackBannerUrl()
+                            : '../assets/img/ghana-education-service.png');
+                    }
+                } catch (error) {
+                    console.warn('Dashboard institution banner load issue:', error);
+                }
+                return (window.InstitutionBanner && window.InstitutionBanner.getFallbackBannerUrl
+                    ? window.InstitutionBanner.getFallbackBannerUrl()
+                    : '../assets/img/ghana-education-service.png');
+            })(),
+            (async () => {
+                try {
+                    const response = await API.get(API_ENDPOINTS.SUBJECT_BANNERS);
+                    const rows = response && response.success && response.data && Array.isArray(response.data.banners)
+                        ? response.data.banners
+                        : [];
+                    const banners = {};
+                    rows.forEach(banner => {
+                        const teacherId = banner.teacher_id != null ? String(banner.teacher_id).trim() : '';
+                        const subjectId = banner.subject_id != null ? String(banner.subject_id).trim() : '';
+                        if (!teacherId || !subjectId || !banner.banner_url) return;
+                        const url = window.InstitutionBanner && window.InstitutionBanner.resolveAssetUrl
+                            ? window.InstitutionBanner.resolveAssetUrl(banner.banner_url)
+                            : banner.banner_url;
+                        if (url) banners[`${teacherId}:${subjectId}`] = url;
+                    });
+                    return banners;
+                } catch (error) {
+                    console.warn('Dashboard subject banner load issue:', error);
+                    return {};
+                }
+            })()
+        ]).then(([defaultBannerUrl, subjectBanners]) => {
+            dashboardDefaultBannerUrl = defaultBannerUrl;
+            dashboardSubjectBanners = subjectBanners;
+        });
+    }
+
+    return dashboardBannerDataPromise;
 }
 
 /**
@@ -694,6 +752,8 @@ function renderCourses(courses) {
     const container = document.getElementById('coursesGrid');
     if (!container) return;
 
+    courses = keepPrimaryClassCourses(courses);
+
     if (!courses.length) {
         container.innerHTML = `<div style="color:var(--text-secondary);padding:.5rem 0">Not enrolled in any courses yet.</div>`;
         return;
@@ -703,8 +763,10 @@ function renderCourses(courses) {
     const icons = ['fa-calculator','fa-atom','fa-flask','fa-book','fa-globe','fa-music'];
 
     container.innerHTML = courses.map((c, i) => {
-        const fallbackBanner = (window.InstitutionBanner && (window.InstitutionBanner.resolvedBannerUrl || (typeof window.InstitutionBanner.getFallbackBannerUrl === 'function' && window.InstitutionBanner.getFallbackBannerUrl()))) || '../assets/img/ghana-education-service.png';
-        const imgSrc = c.image || fallbackBanner;
+        const teacherId = c.teacher_id != null ? String(c.teacher_id).trim() : '';
+        const subjectId = c.subject_id != null ? String(c.subject_id).trim() : '';
+        const subjectBanner = teacherId && subjectId ? dashboardSubjectBanners[`${teacherId}:${subjectId}`] : '';
+        const imgSrc = subjectBanner || dashboardDefaultBannerUrl || '../assets/img/ghana-education-service.png';
         const progress = c.progress_percentage || 0;
         return `
         <div class="course-card">
@@ -722,10 +784,35 @@ function renderCourses(courses) {
                 </div>
             </div>
             <div class="course-footer">
-                <button class="btn btn-sm btn-outline">Continue Learning</button>
+                <a class="btn btn-sm btn-outline" href="#course-materials?search=${encodeURIComponent(c.subject_name || '')}">Continue Learning</a>
             </div>
         </div>`;
     }).join('');
+}
+
+function keepPrimaryClassCourses(courses) {
+    const rows = Array.isArray(courses) ? courses : [];
+    if (!rows.length) return [];
+
+    const byClass = new Map();
+    rows.forEach(course => {
+        const classId = String(course.class_id ?? '');
+        if (!classId) return;
+        byClass.set(classId, (byClass.get(classId) || 0) + 1);
+    });
+
+    if (byClass.size <= 1) return rows;
+
+    let primaryClassId = null;
+    let maxCount = -1;
+    byClass.forEach((count, classId) => {
+        if (count > maxCount) {
+            maxCount = count;
+            primaryClassId = classId;
+        }
+    });
+
+    return rows.filter(course => String(course.class_id ?? '') === primaryClassId);
 }
 
 /**

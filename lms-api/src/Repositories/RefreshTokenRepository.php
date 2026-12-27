@@ -154,6 +154,101 @@ class RefreshTokenRepository
     }
 
     /**
+     * List non-revoked, non-expired sessions for a user (one row per login).
+     */
+    public function findActiveByUser(int $userId): array
+    {
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT id, jti, user_agent, ip_address, created_at, expires_at
+                 FROM refresh_tokens
+                 WHERE user_id = :user_id
+                   AND revoked_at IS NULL
+                   AND expires_at > NOW()
+                 ORDER BY created_at DESC, id DESC'
+            );
+            $stmt->execute(['user_id' => $userId]);
+
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\PDOException $e) {
+            error_log('Refresh token active sessions error: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Verify that a session referenced by an access token is still active.
+     */
+    public function isSessionActive(int $userId, string $jti): bool
+    {
+        if ($jti === '') {
+            return false;
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT 1 FROM refresh_tokens
+                 WHERE user_id = :user_id
+                   AND jti = :jti
+                   AND revoked_at IS NULL
+                   AND expires_at > NOW()
+                 LIMIT 1'
+            );
+            $stmt->execute(['user_id' => $userId, 'jti' => $jti]);
+
+            return (bool) $stmt->fetchColumn();
+        } catch (\PDOException $e) {
+            error_log('Refresh token session check error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Revoke a single session owned by the given user.
+     */
+    public function revokeByIdForUser(int $id, int $userId): bool
+    {
+        try {
+            $stmt = $this->db->prepare(
+                'UPDATE refresh_tokens
+                 SET revoked_at = NOW()
+                 WHERE id = :id AND user_id = :user_id AND revoked_at IS NULL'
+            );
+            $stmt->execute(['id' => $id, 'user_id' => $userId]);
+
+            return $stmt->rowCount() === 1;
+        } catch (\PDOException $e) {
+            error_log('Refresh token revoke-by-id error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Revoke every active session for a user except the current one.
+     */
+    public function revokeOthersForUser(int $userId, string $currentJti): bool
+    {
+        if ($currentJti === '') {
+            return false;
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                'UPDATE refresh_tokens
+                 SET revoked_at = NOW()
+                 WHERE user_id = :user_id
+                   AND jti != :jti
+                   AND revoked_at IS NULL'
+            );
+
+            return $stmt->execute(['user_id' => $userId, 'jti' => $currentJti]);
+        } catch (\PDOException $e) {
+            error_log('Refresh token revoke-others error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Remove tokens that expired more than $days ago. Intended for a cron job.
      */
     public function deleteExpired(int $days = 30): int

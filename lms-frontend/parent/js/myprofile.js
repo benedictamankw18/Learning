@@ -451,30 +451,47 @@
   }
 
   // ── Preferences ──────────────────────────────────────────────────────────────
-  function loadPreferences() {
+  async function loadPreferences() {
     try {
       const prefs = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-      const cb = id => { const el = document.getElementById(id); if (el) el.checked = !!prefs[id]; };
-      cb('pref-notify-grades');
-      cb('pref-notify-attendance');
-      cb('pref-notify-events');
-      cb('pref-notify-announcements');
       if (prefs['pref-language']) setVal('pref-language', prefs['pref-language']);
       if (prefs['pref-timezone']) setVal('pref-timezone', prefs['pref-timezone']);
+      if (typeof NotificationAPI !== 'undefined') {
+        const response = await NotificationAPI.getPreferences();
+        const server = response?.data || response || {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          const key = input.dataset.preference;
+          input.checked = server[key] == 1 || server[key] === true;
+        });
+      }
     } catch (_) {}
   }
 
-  function savePreferences() {
+  async function savePreferences() {
     try {
       const prefs = {
-        'pref-notify-grades':        document.getElementById('pref-notify-grades')?.checked        ?? false,
-        'pref-notify-attendance':    document.getElementById('pref-notify-attendance')?.checked    ?? false,
-        'pref-notify-events':        document.getElementById('pref-notify-events')?.checked        ?? false,
-        'pref-notify-announcements': document.getElementById('pref-notify-announcements')?.checked ?? false,
         'pref-language':             val('pref-language'),
         'pref-timezone':             val('pref-timezone'),
       };
       localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+      const desktop = document.querySelector('[data-preference="desktop_enabled"]');
+      if (desktop?.checked) {
+        let permission = 'Notification' in window ? Notification.permission : 'unsupported';
+        if (permission === 'default') {
+          try { permission = await Notification.requestPermission(); } catch (_) { permission = 'denied'; }
+        }
+        if (permission !== 'granted') {
+          desktop.checked = false;
+          showToast('Desktop notifications require browser permission.', 'warning');
+        }
+      }
+      if (typeof NotificationAPI !== 'undefined') {
+        const payload = {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          payload[input.dataset.preference] = input.checked;
+        });
+        await NotificationAPI.updatePreferences(payload);
+      }
       showToast('Preferences saved.');
     } catch (_) {
       showToast('Failed to save preferences.', 'error');
@@ -579,6 +596,9 @@
     // Save preferences
     const prefsBtn = document.getElementById('savePrefsBtn');
     if (prefsBtn) prefsBtn.addEventListener('click', savePreferences);
+
+    // Active Sessions (API-backed)
+    if (window.LMSActiveSessions) window.LMSActiveSessions.init();
   }
 
   // Listen for the SPA page:loaded event dispatched by parent/dashboard.html

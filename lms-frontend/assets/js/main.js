@@ -32,40 +32,140 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
 /**
- * Show modal popup
+ * Modal popup (alert/confirm) with Promise support.
+ * Backward compatible: showModal(title, message, onConfirm)
  */
-function showModal(title, message, onConfirm) {
-    const overlay = document.getElementById('modalOverlay');
-    const modalTitle = document.getElementById('modalTitle');
-    const modalMessage = document.getElementById('modalMessage');
-    const confirmBtn = document.getElementById('modalConfirmBtn');
-    
-    if (!overlay) return;
-    
-    modalTitle.textContent = title;
-    // allow HTML content (forms/markup) to be rendered inside the modal
-    modalMessage.innerHTML = message;
-    overlay.style.display = 'flex';
-    
-    // Remove previous event listeners
-    const newConfirmBtn = confirmBtn.cloneNode(true);
-    confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
-    
-    // Add new event listener
-    newConfirmBtn.addEventListener('click', () => {
-        closeModal();
-        if (onConfirm) onConfirm();
-    });
+let __lmsModalResolver = null;
+let __lmsModalMode = 'confirm';
+
+function __lmsEnsureModalMarkup() {
+    let overlay = document.getElementById('modalOverlay');
+    if (overlay) return overlay;
+
+    overlay = document.createElement('div');
+    overlay.id = 'modalOverlay';
+    overlay.className = 'modal-overlay';
+    overlay.style.display = 'none';
+    overlay.innerHTML = `
+      <div class="modal-popup" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-header">
+          <h3 id="modalTitle">Notice</h3>
+          <button type="button" class="modal-close" id="modalCloseBtn" aria-label="Close">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p id="modalMessage"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="modalCancelBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="modalConfirmBtn">OK</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    return overlay;
 }
 
-/**
- * Close modal popup
- */
-function closeModal() {
+function __lmsResolveModal(result) {
+    const resolver = __lmsModalResolver;
+    __lmsModalResolver = null;
+    if (typeof resolver === 'function') resolver(result);
+}
+
+function closeModal(result) {
     const overlay = document.getElementById('modalOverlay');
     if (overlay) {
         overlay.style.display = 'none';
+        overlay.setAttribute('aria-hidden', 'true');
     }
+    // For confirm modal, undefined close means cancel.
+    if (__lmsModalResolver) {
+        const resolved = (typeof result === 'boolean') ? result : (__lmsModalMode === 'alert' ? true : false);
+        __lmsResolveModal(resolved);
+    }
+}
+
+function showModal(title, message, onConfirm, options) {
+    const opts = options || {};
+    const mode = opts.mode === 'alert' ? 'alert' : 'confirm';
+    const overlay = __lmsEnsureModalMarkup();
+    const modalTitle = overlay.querySelector('#modalTitle');
+    const modalMessage = overlay.querySelector('#modalMessage');
+    const confirmBtn = overlay.querySelector('#modalConfirmBtn');
+    const cancelBtn = overlay.querySelector('#modalCancelBtn');
+    const closeBtn = overlay.querySelector('#modalCloseBtn');
+
+    __lmsModalMode = mode;
+
+    if (modalTitle) modalTitle.textContent = title || (mode === 'alert' ? 'Notice' : 'Confirm Action');
+    if (modalMessage) modalMessage.innerHTML = message == null ? '' : String(message);
+    overlay.style.display = 'flex';
+    overlay.setAttribute('aria-hidden', 'false');
+
+    if (confirmBtn) {
+        const newConfirmBtn = confirmBtn.cloneNode(true);
+        confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+        newConfirmBtn.textContent = opts.confirmText || (mode === 'alert' ? 'OK' : 'Confirm');
+        newConfirmBtn.addEventListener('click', () => {
+            const resolver = __lmsModalResolver;
+            __lmsModalResolver = null;
+            overlay.style.display = 'none';
+            overlay.setAttribute('aria-hidden', 'true');
+            if (typeof onConfirm === 'function') onConfirm();
+            if (typeof resolver === 'function') resolver(true);
+        });
+    }
+
+    const wireCancel = (btn, label) => {
+        if (!btn) return;
+        const newBtn = btn.cloneNode(true);
+        btn.parentNode.replaceChild(newBtn, btn);
+        if (label) newBtn.textContent = label;
+        newBtn.style.display = mode === 'alert' ? 'none' : '';
+        newBtn.addEventListener('click', () => {
+            closeModal(mode === 'alert' ? true : false);
+        });
+    };
+
+    wireCancel(cancelBtn, opts.cancelText || 'Cancel');
+    if (closeBtn) {
+        const newCloseBtn = closeBtn.cloneNode(true);
+        closeBtn.parentNode.replaceChild(newCloseBtn, closeBtn);
+        newCloseBtn.style.display = '';
+        newCloseBtn.addEventListener('click', () => closeModal(mode === 'alert' ? true : false));
+    }
+
+    return new Promise((resolve) => {
+        __lmsModalResolver = resolve;
+    });
+}
+
+function showConfirmModal(messageOrOptions, maybeTitle) {
+    const opts = (messageOrOptions && typeof messageOrOptions === 'object' && !Array.isArray(messageOrOptions))
+        ? messageOrOptions
+        : { title: maybeTitle || 'Confirm Action', message: messageOrOptions };
+    return showModal(opts.title || 'Confirm Action', opts.message || 'Are you sure?', opts.onConfirm || null, {
+        mode: 'confirm',
+        confirmText: opts.confirmText || 'Confirm',
+        cancelText: opts.cancelText || 'Cancel'
+    });
+}
+
+function showAlertModal(messageOrOptions, maybeTitle) {
+    const opts = (messageOrOptions && typeof messageOrOptions === 'object' && !Array.isArray(messageOrOptions))
+        ? messageOrOptions
+        : { title: maybeTitle || 'Notice', message: messageOrOptions };
+    return showModal(opts.title || 'Notice', opts.message || '', opts.onOk || opts.onConfirm || null, {
+        mode: 'alert',
+        confirmText: opts.okText || opts.confirmText || 'OK'
+    }).then(() => undefined);
+}
+
+if (typeof window !== 'undefined') {
+    window.showModal = showModal;
+    window.closeModal = closeModal;
+    window.showConfirmModal = showConfirmModal;
+    window.showAlertModal = showAlertModal;
 }
 
 

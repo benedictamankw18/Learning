@@ -29,8 +29,20 @@
 <!-- fixerMarker: 2026-12-24 institution-banner-branding -->
 <!-- fixerMarker: 2026-12-24 teacher-subject-banners -->
 <!-- fixerMarker: 2026-12-24 fresh-install-sql-migration-parity -->
+<!-- fixerMarker: 2026-12-25 active-sessions-notification-preferences -->
 
 # Changelog
+
+## 2026-12-25
+
+### Added
+
+- **Active Sessions management:** access tokens now carry the refresh session ID (`sid`); `AuthMiddleware` revokes access immediately when that session is revoked (legacy tokens without `sid` remain accepted). Added `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`, and `POST /api/auth/sessions/revoke-others`, plus `RefreshTokenRepository` session listing/revocation helpers. Password changes now revoke other devices while keeping the current session signed in.
+- **Active Sessions UI:** shared `lms-frontend/assets/js/active-sessions.js` wired into all four role dashboards and profile pages (including a new parent **Active Sessions** tab), showing the Current Session ("Active now" / "Current") plus other signed-in devices with per-device **Sign Out** and **Sign Out All Other Sessions**.
+- **Per-user notification preferences:** `user_notification_preferences` (10 toggle columns) in `db/init/01-lms.sql` and additive migration `create_user_notification_preferences_table.php`, repository, `GET/PUT /api/notification-preferences`, and toggle controls in all four role My Profile pages.
+- **Desktop notifications:** browser pop-up alerts while the portal is open, gated on the `desktop_enabled` preference, an authenticated session, and granted browser permission; denied/unsupported permission reverts the toggle.
+- **Event email alerts:** `EventEmailService` dispatches best-effort emails from `NotificationRepository::create()` respecting `system_settings.enable_email_notifications`, `EmailService::isEnabled()`, per-user `email_enabled` and category toggles, and `parents.prefers_email_notifications`. Assignment submissions notify the course teacher; the end-of-day attendance reminder worker respects the same switches. Transactional account/security emails are unaffected.
+- **Optional public registration and email verification:** `POST /api/auth/register` is available for `parent` and `student` roles only when enabled by `system_settings.allow_registration` and the corresponding institution feature flag; verification and resend endpoints plus additive migrations are included.
 
 ## 2026-12-24
 

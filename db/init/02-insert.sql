@@ -119,7 +119,7 @@ INSERT INTO `subscription_plans` (`plan_id`, `plan_name`, `amount`, `currency`, 
 
 
 INSERT INTO `system_settings` (`settings_id`, `settings`, `updated_at`) VALUES
-(1, '{\"site_name\":\"Ghana SHS LMS\",\"site_url\":\"https:\\/\\/ghanashslms.edu.gh\",\"app_version\":\"1.0.0\",\"timezone\":\"Africa\\/Accra\",\"default_language\":\"en\",\"date_format\":\"Y-m-d\",\"time_format\":\"H:i:s\",\"max_upload_size\":\"10485760\",\"session_timeout\":\"3600\",\"allow_registration\":1,\"require_verification\":1,\"smtp_host\":\"smtp.ghanashslms.edu.gh\",\"smtp_port\":587,\"smtp_username\":\"noreply@ghanashslms.edu.gh\",\"from_address\":\"noreply@ghanashslms.edu.gh\",\"from_name\":\"Ghana SHS LMS\",\"enable_notifications\":1,\"enable_email_notifications\":1,\"enable_sms_notifications\":0,\"maintenance_mode\":0,\"ga_id\":\"\",\"integrations_note\":\"\",\"updated_at\":\"2026-05-19 03:29:35\"}', '2026-05-19 03:29:55');
+(1, '{\"site_name\":\"Ghana SHS LMS\",\"site_url\":\"https:\\/\\/ghanashslms.edu.gh\",\"app_version\":\"1.0.0\",\"timezone\":\"Africa\\/Accra\",\"default_language\":\"en\",\"date_format\":\"Y-m-d\",\"time_format\":\"H:i:s\",\"max_upload_size\":\"10485760\",\"session_timeout\":\"3600\",\"allow_registration\":1,\"require_verification\":1,\"smtp_host\":\"smtp.ghanashslms.edu.gh\",\"smtp_port\":587,\"smtp_username\":\"noreply@ghanashslms.edu.gh\",\"from_address\":\"noreply@ghanalms.n3thunt3r.me\",\"from_name\":\"Ghana SHS LMS\",\"enable_notifications\":1,\"enable_email_notifications\":1,\"enable_sms_notifications\":0,\"maintenance_mode\":0,\"ga_id\":\"\",\"integrations_note\":\"\",\"updated_at\":\"2026-05-19 03:29:35\"}', '2026-05-19 03:29:55');
 
 -- --------------------------------------------------------
 

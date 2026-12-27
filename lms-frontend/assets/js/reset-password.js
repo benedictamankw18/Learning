@@ -6,6 +6,7 @@
 // Get reset token from URL (can be done before DOM ready)
 const urlParams = new URLSearchParams(window.location.search);
 const resetToken = urlParams.get('token');
+const isInvitation = urlParams.get('invitation') === '1';
 
 // Wait for DOM to load
 document.addEventListener('DOMContentLoaded', () => {
@@ -29,10 +30,24 @@ function initResetPassword() {
     const strengthBarFill = document.getElementById('strengthBarFill');
     const strengthText = document.getElementById('strengthText');
 
+    if (isInvitation) {
+        document.title = 'Accept LMS Invitation';
+        const heading = document.querySelector('#resetPasswordCard .login-header h1');
+        const description = document.querySelector('#resetPasswordCard .login-header p');
+        const buttonText = updatePasswordBtn && updatePasswordBtn.querySelector('.btn-text');
+        const resetLink = document.querySelector('.form-links a[href="forgot-password.html"]');
+        if (heading) heading.textContent = 'Set Your Password';
+        if (description) description.textContent = 'Choose a password to activate your account';
+        if (buttonText) buttonText.textContent = 'Activate Account';
+        if (resetLink) resetLink.style.display = 'none';
+    }
+
     // Validate token presence
     if (!resetToken) {
         showAlert(
-            'Invalid or missing reset token. Please request a new password reset link.',
+            isInvitation
+                ? 'Invalid or missing invitation link. Please contact your administrator.'
+                : 'Invalid or missing reset token. Please request a new password reset link.',
             'error'
         );
         const resetTokenInput = document.getElementById('resetToken');
@@ -41,7 +56,7 @@ function initResetPassword() {
         
         // Redirect to forgot password page after 3 seconds
         setTimeout(() => {
-            window.location.href = 'forgot-password.html';
+            window.location.href = isInvitation ? 'login.html' : 'forgot-password.html';
         }, 3000);
     } else {
         const resetTokenInput = document.getElementById('resetToken');

@@ -7,12 +7,90 @@
  * Date & Time Utilities
  */
 const DateUtils = {
+    _normalizeDateFormat(value) {
+        const v = String(value || '').trim();
+        const map = {
+            'Y-m-d': 'YYYY-MM-DD',
+            'd/m/Y': 'DD/MM/YYYY',
+            'm/d/Y': 'MM/DD/YYYY',
+            'd-m-Y': 'DD-MM-YYYY'
+        };
+        const normalized = map[v] || v;
+        return ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY'].includes(normalized)
+            ? normalized
+            : 'DD/MM/YYYY';
+    },
+
+    _normalizeTimeFormat(value) {
+        const v = String(value || '').trim();
+        if (v === '12' || v === '24') return v;
+        if (/H/.test(v)) return '24';
+        if (/h|g/i.test(v)) return '12';
+        return '24';
+    },
+
+    getConfiguredDateFormat() {
+        try {
+            const fromBanner = window.InstitutionBanner && typeof window.InstitutionBanner.getDisplayFormats === 'function'
+                ? window.InstitutionBanner.getDisplayFormats().date_format
+                : null;
+            const stored = localStorage.getItem('lms_display_date_format');
+            return this._normalizeDateFormat(fromBanner || stored || 'DD/MM/YYYY');
+        } catch (_) {
+            return 'DD/MM/YYYY';
+        }
+    },
+
+    getConfiguredTimeFormat() {
+        try {
+            const fromBanner = window.InstitutionBanner && typeof window.InstitutionBanner.getDisplayFormats === 'function'
+                ? window.InstitutionBanner.getDisplayFormats().time_format
+                : null;
+            const stored = localStorage.getItem('lms_display_time_format');
+            return this._normalizeTimeFormat(fromBanner || stored || '24');
+        } catch (_) {
+            return '24';
+        }
+    },
+
+    _formatDateWithPattern(d, pattern) {
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const year = d.getFullYear();
+        switch (pattern) {
+            case 'MM/DD/YYYY':
+                return `${month}/${day}/${year}`;
+            case 'YYYY-MM-DD':
+                return `${year}-${month}-${day}`;
+            case 'DD-MM-YYYY':
+                return `${day}-${month}-${year}`;
+            case 'DD/MM/YYYY':
+            default:
+                return `${day}/${month}/${year}`;
+        }
+    },
+
+    _formatTimeWithMode(d, mode, includeSeconds = false) {
+        const minutes = String(d.getMinutes()).padStart(2, '0');
+        const seconds = String(d.getSeconds()).padStart(2, '0');
+        if (mode === '12') {
+            const hours24 = d.getHours();
+            const suffix = hours24 >= 12 ? 'PM' : 'AM';
+            const hours12 = hours24 % 12 || 12;
+            return includeSeconds
+                ? `${hours12}:${minutes}:${seconds} ${suffix}`
+                : `${hours12}:${minutes} ${suffix}`;
+        }
+        const hours = String(d.getHours()).padStart(2, '0');
+        return includeSeconds ? `${hours}:${minutes}:${seconds}` : `${hours}:${minutes}`;
+    },
+
     /**
-     * Format date to Ghana standard (DD/MM/YYYY)
+     * Format date using the institution-configured display format by default.
      */
-    formatDate(date, format = 'DD/MM/YYYY') {
+    formatDate(date, format) {
         if (!date) return '';
-        
+
         const d = new Date(date);
         if (isNaN(d.getTime())) return '';
 
@@ -22,25 +100,48 @@ const DateUtils = {
         const hours = String(d.getHours()).padStart(2, '0');
         const minutes = String(d.getMinutes()).padStart(2, '0');
         const seconds = String(d.getSeconds()).padStart(2, '0');
+        const datePattern = format || this.getConfiguredDateFormat();
+        const timeMode = this.getConfiguredTimeFormat();
 
         switch (format) {
             case 'DD/MM/YYYY':
-                return `${day}/${month}/${year}`;
+            case 'MM/DD/YYYY':
             case 'YYYY-MM-DD':
-                return `${year}-${month}-${day}`;
+            case 'DD-MM-YYYY':
+                return this._formatDateWithPattern(d, format);
             case 'DD MMM YYYY':
                 return `${day} ${this.getMonthName(d.getMonth())} ${year}`;
             case 'DD/MM/YYYY HH:mm':
-                return `${day}/${month}/${year} ${hours}:${minutes}`;
+                return `${this._formatDateWithPattern(d, datePattern)} ${this._formatTimeWithMode(d, timeMode)}`;
             case 'DD MMM YYYY HH:mm':
-                return `${day} ${this.getMonthName(d.getMonth())} ${year} ${hours}:${minutes}`;
+                return `${day} ${this.getMonthName(d.getMonth())} ${year} ${this._formatTimeWithMode(d, timeMode)}`;
             case 'HH:mm':
-                return `${hours}:${minutes}`;
+                return this._formatTimeWithMode(d, timeMode);
             case 'HH:mm:ss':
-                return `${hours}:${minutes}:${seconds}`;
+                return this._formatTimeWithMode(d, timeMode, true);
             default:
-                return `${day}/${month}/${year}`;
+                if (!format) {
+                    return this._formatDateWithPattern(d, datePattern);
+                }
+                return this._formatDateWithPattern(d, this._normalizeDateFormat(format));
         }
+    },
+
+    formatTime(date, options = {}) {
+        if (!date) return '';
+        const d = date instanceof Date ? date : new Date(date);
+        if (isNaN(d.getTime())) return '';
+        const mode = this._normalizeTimeFormat(options.format || this.getConfiguredTimeFormat());
+        return this._formatTimeWithMode(d, mode, !!options.includeSeconds);
+    },
+
+    formatDateTime(date, options = {}) {
+        if (!date) return '';
+        const d = date instanceof Date ? date : new Date(date);
+        if (isNaN(d.getTime())) return '';
+        const datePattern = this._normalizeDateFormat(options.dateFormat || this.getConfiguredDateFormat());
+        const timeMode = this._normalizeTimeFormat(options.timeFormat || this.getConfiguredTimeFormat());
+        return `${this._formatDateWithPattern(d, datePattern)} ${this._formatTimeWithMode(d, timeMode, !!options.includeSeconds)}`;
     },
 
     /**
@@ -384,14 +485,36 @@ const UIUtils = {
     },
 
     /**
-     * Show confirmation dialog
+     * Show confirmation dialog (modal-backed). Returns Promise<boolean>.
      */
     confirm(message, onConfirm, onCancel = null) {
-        if (confirm(message)) {
-            if (onConfirm) onConfirm();
-        } else {
-            if (onCancel) onCancel();
-        }
+        const run = async () => {
+            let ok = false;
+            if (typeof window.showConfirmModal === 'function') {
+                ok = await window.showConfirmModal({ title: 'Confirm Action', message: message });
+            } else if (typeof window.showModal === 'function') {
+                ok = await new Promise((resolve) => {
+                    let settled = false;
+                    window.showModal('Confirm Action', message, () => { settled = true; resolve(true); });
+                    // closeModal() resolves false in the shared implementation.
+                    const overlay = document.getElementById('modalOverlay');
+                    if (overlay) {
+                        const obs = new MutationObserver(() => {
+                            if (overlay.style.display === 'none' && !settled && !window.__lmsModalResolver) {
+                                // handled by resolver path
+                            }
+                        });
+                        obs.observe(overlay, { attributes: true, attributeFilter: ['style'] });
+                    }
+                });
+            } else {
+                ok = false;
+            }
+            if (ok) { if (onConfirm) onConfirm(); }
+            else { if (onCancel) onCancel(); }
+            return ok;
+        };
+        return run();
     },
 
     /**
@@ -721,6 +844,8 @@ window.StorageUtils = StorageUtils;
 // Shorthand for common function
 window.showAlert = UIUtils.showAlert.bind(UIUtils);
 window.formatDate = DateUtils.formatDate.bind(DateUtils);
+window.formatTime = DateUtils.formatTime.bind(DateUtils);
+window.formatDateTime = DateUtils.formatDateTime.bind(DateUtils);
 window.formatNumber = NumberUtils.formatNumber.bind(NumberUtils);
 
 

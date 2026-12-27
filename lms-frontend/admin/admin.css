@@ -6768,9 +6768,51 @@ span.act-to {
   color: var(--text-primary, #1e293b);
 }
 
-.session-info span {
+.session-info span,
+.session-details {
   font-size: 0.775rem;
   color: var(--text-secondary, #64748b);
+}
+
+.session-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-details h4 {
+  margin: 0 0 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary, #1e293b);
+}
+
+.session-details p {
+  margin: 0 0 2px;
+  font-size: 0.775rem;
+  color: var(--text-secondary, #64748b);
+}
+
+.session-time {
+  font-size: 0.72rem;
+  color: var(--text-secondary, #64748b);
+}
+
+.btn-revoke-session {
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background: transparent;
+  color: #dc2626;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-revoke-session:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #fff;
 }
 
 .session-badge {

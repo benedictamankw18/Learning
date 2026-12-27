@@ -525,7 +525,10 @@
   async function removeSubjectBanner(row) {
     const subjectId = row?.subject_id;
     if (!subjectId) return;
-    if (!confirm('Remove your custom banner for this subject? The institution banner will be used.')) return;
+    const ok = window.showConfirmModal
+      ? await window.showConfirmModal({ title: 'Remove Banner', message: 'Remove your custom banner for this subject? The institution banner will be used.' })
+      : false;
+    if (!ok) return;
     try {
       const res = await API.delete(API_ENDPOINTS.TEACHER_SUBJECT_BANNER_BY_SUBJECT(subjectId));
       if (!res?.success) throw new Error(res?.message || 'Failed to remove banner');

@@ -123,7 +123,13 @@
           name: pickName(s, getUser()),
           code: String(s.code || s.institution_code || '').trim(),
           motto: String(s.motto || '').trim(),
+          date_format: String(s.date_format || '').trim(),
+          time_format: String(s.time_format || '').trim(),
         };
+        try {
+          if (settingsCache.date_format) localStorage.setItem('lms_display_date_format', settingsCache.date_format);
+          if (settingsCache.time_format) localStorage.setItem('lms_display_time_format', settingsCache.time_format);
+        } catch (_) {}
         return settingsCache;
       } catch (e) {
         console.warn('InstitutionBanner: failed to load settings', e);
@@ -297,5 +303,82 @@
     renderAll();
   }
 
-  window.InstitutionBanner = { renderAll, getSettings, resolveAssetUrl, applyToWelcomeBanners, getFallbackBannerUrl, resolvedBannerUrl: '' };
+  function normalizeDateFormat(value) {
+    const v = String(value || '').trim();
+    const map = { 'Y-m-d': 'YYYY-MM-DD', 'd/m/Y': 'DD/MM/YYYY', 'm/d/Y': 'MM/DD/YYYY', 'd-m-Y': 'DD-MM-YYYY' };
+    const normalized = map[v] || v;
+    return ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY'].includes(normalized) ? normalized : 'DD/MM/YYYY';
+  }
+
+  function normalizeTimeFormat(value) {
+    const v = String(value || '').trim();
+    if (v === '12' || v === '24') return v;
+    if (/H/.test(v)) return '24';
+    if (/h|g/i.test(v)) return '12';
+    return '24';
+  }
+
+  function getDisplayFormats() {
+    let storedDate = '';
+    let storedTime = '';
+    try {
+      storedDate = localStorage.getItem('lms_display_date_format') || '';
+      storedTime = localStorage.getItem('lms_display_time_format') || '';
+    } catch (_) {}
+    return {
+      date_format: normalizeDateFormat((settingsCache && settingsCache.date_format) || storedDate || 'DD/MM/YYYY'),
+      time_format: normalizeTimeFormat((settingsCache && settingsCache.time_format) || storedTime || '24'),
+    };
+  }
+
+  function formatDateBySetting(dateLike) {
+    const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
+    if (Number.isNaN(d.getTime())) return '';
+    const fmt = getDisplayFormats().date_format;
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    switch (fmt) {
+      case 'MM/DD/YYYY': return `${month}/${day}/${year}`;
+      case 'YYYY-MM-DD': return `${year}-${month}-${day}`;
+      case 'DD-MM-YYYY': return `${day}-${month}-${year}`;
+      case 'DD/MM/YYYY':
+      default: return `${day}/${month}/${year}`;
+    }
+  }
+
+  function formatTimeBySetting(dateLike, includeSeconds) {
+    const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
+    if (Number.isNaN(d.getTime())) return '';
+    const mode = getDisplayFormats().time_format;
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    const seconds = String(d.getSeconds()).padStart(2, '0');
+    if (mode === '12') {
+      const h24 = d.getHours();
+      const suffix = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 || 12;
+      return includeSeconds ? `${h12}:${minutes}:${seconds} ${suffix}` : `${h12}:${minutes} ${suffix}`;
+    }
+    const hours = String(d.getHours()).padStart(2, '0');
+    return includeSeconds ? `${hours}:${minutes}:${seconds}` : `${hours}:${minutes}`;
+  }
+
+  function formatDateTimeBySetting(dateLike) {
+    const d = dateLike instanceof Date ? dateLike : new Date(dateLike);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${formatDateBySetting(d)} ${formatTimeBySetting(d)}`;
+  }
+
+  window.InstitutionBanner = {
+    renderAll,
+    getSettings,
+    resolveAssetUrl,
+    applyToWelcomeBanners,
+    getFallbackBannerUrl,
+    getDisplayFormats,
+    formatDate: formatDateBySetting,
+    formatTime: formatTimeBySetting,
+    formatDateTime: formatDateTimeBySetting,
+    resolvedBannerUrl: ''
+  };
 })();

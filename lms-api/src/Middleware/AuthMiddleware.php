@@ -5,17 +5,20 @@ namespace App\Middleware;
 use App\Utils\JWTHandler;
 use App\Utils\Response;
 use App\Config\Database;
+use App\Repositories\RefreshTokenRepository;
 use PDO;
 
 class AuthMiddleware
 {
     private JWTHandler $jwtHandler;
     private PDO $db;
+    private RefreshTokenRepository $refreshTokenRepo;
 
     public function __construct()
     {
         $this->jwtHandler = new JWTHandler();
         $this->db = Database::getInstance()->getConnection();
+        $this->refreshTokenRepo = new RefreshTokenRepository();
     }
 
     public function handle(): ?array
@@ -50,8 +53,26 @@ class AuthMiddleware
             return null;
         }
 
+        if (!empty($user['institution_id'])
+            && strtolower((string) ($user['institution_status'] ?? '')) === 'inactive') {
+            $this->refreshTokenRepo->revokeAllForUser((int) $userId);
+            Response::unauthorized('Institution is inactive');
+            return null;
+        }
+
         if (!$user['is_active']) {
             Response::forbidden('Account is inactive');
+            return null;
+        }
+
+        // Access tokens carry the refresh session ID (sid). If that session was
+        // revoked (e.g. "Sign Out All Other Sessions" or a password reset), the
+        // access token must stop working immediately rather than until expiry.
+        // Tokens issued before sid was introduced remain valid for compatibility.
+        $sid = $payload->data->sid ?? null;
+        if (is_string($sid) && $sid !== ''
+            && !$this->refreshTokenRepo->isSessionActive((int) $userId, $sid)) {
+            Response::unauthorized('Session has been revoked');
             return null;
         }
 
@@ -79,10 +100,12 @@ class AuthMiddleware
                     c.class_code,
                     u.is_active,
                     u.is_super_admin,
+                    i.status AS institution_status,
                     u.created_at,
                     GROUP_CONCAT(DISTINCT r.role_name) as roles,
                     GROUP_CONCAT(DISTINCT p.permission_name) as permissions
                 FROM users u
+                LEFT JOIN institutions i ON i.institution_id = u.institution_id
                 LEFT JOIN teachers t ON u.user_id = t.user_id
                 LEFT JOIN students s ON u.user_id = s.user_id
                 LEFT JOIN classes c ON s.class_id = c.class_id

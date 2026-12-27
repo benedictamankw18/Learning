@@ -890,7 +890,7 @@ function renderCourses(courses) {
                 </div>
             </div>
             <div class="course-footer">
-                <button class="btn btn-sm btn-outline">View Course</button>
+                <a class="btn btn-sm btn-outline" href="#my-classes?search=${encodeURIComponent(c.class_name || '')}">View Classes</a>
             </div>
         </div>`;
     }).join('');

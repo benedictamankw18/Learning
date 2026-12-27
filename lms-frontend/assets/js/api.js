@@ -315,6 +315,9 @@ const API = new APIService();
  */
 const AuthAPI = {
     login: (credentials) => API.post(API_ENDPOINTS.AUTH_LOGIN, credentials),
+    register: (data) => API.post(API_ENDPOINTS.AUTH_REGISTER, data),
+    verifyEmail: (token) => API.post(API_ENDPOINTS.AUTH_VERIFY_EMAIL, { token }),
+    resendEmailVerification: (email) => API.post(API_ENDPOINTS.AUTH_RESEND_EMAIL_VERIFICATION, { email }),
     logout: (refreshToken) => API.post(
         API_ENDPOINTS.AUTH_LOGOUT,
         refreshToken ? { refresh_token: refreshToken } : undefined
@@ -324,6 +327,10 @@ const AuthAPI = {
         refreshToken ? { refresh_token: refreshToken } : undefined
     ),
     me: () => API.get(API_ENDPOINTS.AUTH_ME),
+    changePassword: (data) => API.post(API_ENDPOINTS.AUTH_CHANGE_PASSWORD, data),
+    getSessions: () => API.get(API_ENDPOINTS.AUTH_SESSIONS),
+    revokeSession: (id) => API.delete(API_ENDPOINTS.AUTH_SESSION_BY_ID(id)),
+    revokeOtherSessions: () => API.post(API_ENDPOINTS.AUTH_SESSIONS_REVOKE_OTHERS),
 };
 
 /**
@@ -821,6 +828,8 @@ const ChatAPI = {
 const NotificationAPI = {
     getAll: (params) => API.get(API_ENDPOINTS.NOTIFICATIONS, params),
     getSummary: () => API.get(API_ENDPOINTS.NOTIFICATION_SUMMARY),
+    getPreferences: () => API.get(API_ENDPOINTS.NOTIFICATION_PREFERENCES),
+    updatePreferences: (data) => API.put(API_ENDPOINTS.NOTIFICATION_PREFERENCES, data),
     getById: (id) => API.get(API_ENDPOINTS.NOTIFICATION_BY_ID(id)),
     markAsRead: (id) => API.put(API_ENDPOINTS.NOTIFICATION_MARK_READ(id)),
     markAllAsRead: () => API.put(API_ENDPOINTS.NOTIFICATION_MARK_ALL_READ),

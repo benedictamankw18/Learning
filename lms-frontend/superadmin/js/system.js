@@ -120,6 +120,7 @@
         
         // Save settings
         async function saveSettings(data, formButton) {
+        const buttonMarkup = formButton.innerHTML;
         try {
             formButton.disabled = true;
             formButton.innerHTML = '<span>Saving...</span>';
@@ -131,7 +132,7 @@
             if (typeof showToast === 'function') {
                 showToast('Settings saved successfully', 'success');
             } else {
-                alert('Settings saved successfully!');
+                if (window.showAlertModal) { window.showAlertModal('Settings saved successfully!', 'Success'); }
             }
             
             await loadSettings();
@@ -141,11 +142,11 @@
             if (typeof showToast === 'function') {
                 showToast(message, 'error');
             } else {
-                alert('Error: ' + message);
+                if (window.showAlertModal) { window.showAlertModal('Error: ' + message, 'Error'); }
             }
         } finally {
             formButton.disabled = false;
-            formButton.innerHTML = '<span>Save Settings</span>';
+            formButton.innerHTML = buttonMarkup;
         }
         }
         
@@ -163,7 +164,7 @@
                     site_url: document.getElementById('site_url').value.trim(),
                     timezone: document.getElementById('timezone').value.trim() || 'UTC'
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newSiteForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -179,7 +180,7 @@
                     smtp_port: parseInt(document.getElementById('smtp_port').value),
                     from_address: document.getElementById('from_address').value.trim()
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newEmailForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -194,7 +195,7 @@
                     allow_registration: document.getElementById('allow_registration').value === '1' ? 1 : 0,
                     require_verification: document.getElementById('require_verification').value === '1' ? 1 : 0
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newAuthForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -209,7 +210,7 @@
                     ga_id: document.getElementById('ga_id').value.trim(),
                     integrations_note: document.getElementById('integrations_note').value.trim()
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newIntegrationsForm.querySelector('button[type="submit"]'));
             });
         }
     
