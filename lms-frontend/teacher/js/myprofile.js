@@ -407,6 +407,7 @@
   let _activityType     = 'all';
   let _activityDateFrom = '';
   let _activityDateTo   = '';
+  let _activityUserItems = [];
 
   async function loadActivityLog(append) {
     const timeline = document.querySelector('.activity-timeline');
@@ -414,6 +415,7 @@
 
     if (!append) {
       _activityPage = 1;
+      _activityUserItems = [];
       timeline.innerHTML = '<div class="activity-loading"><i class="fas fa-circle-notch fa-spin"></i><span>Loading activity&hellip;</span></div>';
     }
 
@@ -423,14 +425,39 @@
       if (_activityDateFrom) params.set('start_date', _activityDateFrom);
       if (_activityDateTo)   params.set('end_date',   _activityDateTo);
 
-      const res   = await API.get(API_ENDPOINTS.TEACHER_ACTIVITY + '?' + params.toString());
-      const data  = res.data || res;
-      const items = Array.isArray(data.activities) ? data.activities : (Array.isArray(data) ? data : []);
+      let teacherResponse = null;
+      let teacherError = null;
+      try {
+        teacherResponse = await API.get(API_ENDPOINTS.TEACHER_ACTIVITY + '?' + params.toString());
+      } catch (err) {
+        teacherError = err;
+      }
+
+      const data = teacherResponse ? (teacherResponse.data || teacherResponse) : {};
+      const teacherItems = Array.isArray(data.activities) ? data.activities : (Array.isArray(data) ? data : []);
       const pagination = data.pagination || {};
+      let userActivityError = null;
+
+      if (!append && _user && _user.uuid) {
+        try {
+          const response = await API.get(API_ENDPOINTS.USER_ACTIVITY(_user.uuid));
+          const rows = Array.isArray(response.data) ? response.data : [];
+          _activityUserItems = rows
+            .filter(matchesCurrentActivityFilter)
+            .filter(matchesActivityDateRange)
+            .map(normalizeUserActivity);
+        } catch (err) {
+          userActivityError = err;
+        }
+      }
+
+      const items = (append ? teacherItems : teacherItems.concat(_activityUserItems))
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
       const iconMap = {
         login:             { bg: '#10b981', icon: 'fa-sign-in-alt' },
         logout:            { bg: '#6b7280', icon: 'fa-sign-out-alt' },
+        api_access:        { bg: '#9ca3af', icon: 'fa-plug' },
         assignment_create: { bg: '#3b82f6', icon: 'fa-plus-circle' },
         grade_update:      { bg: '#d4af37', icon: 'fa-star' },
         attendance_marked: { bg: '#06b6d4', icon: 'fa-user-check' },
@@ -442,7 +469,10 @@
 
       if (!append) {
         if (items.length === 0) {
-          timeline.innerHTML = '<div class="activity-loading"><i class="fas fa-inbox"></i><span>No activity found.</span></div>';
+          const error = teacherError || userActivityError;
+          timeline.innerHTML = error
+            ? '<div class="activity-loading"><i class="fas fa-exclamation-circle"></i><span>Failed to load activity: ' + esc(error.message || 'Request failed.') + '</span></div>'
+            : '<div class="activity-loading"><i class="fas fa-inbox"></i><span>No activity found.</span></div>';
           const lb = document.querySelector('.btn-load-more');
           if (lb) lb.style.display = 'none';
           return;
@@ -465,12 +495,42 @@
       }).join('');
       timeline.insertAdjacentHTML('beforeend', html);
 
+      if (!append && (teacherError || userActivityError)) {
+        const errors = [];
+        if (teacherError) errors.push('Teacher activity could not be loaded.');
+        if (userActivityError) errors.push('Account activity could not be loaded.');
+        timeline.insertAdjacentHTML(
+          'beforeend',
+          '<p class="activity-time">' + esc(errors.join(' ')) + '</p>'
+        );
+      }
+
       const lb = document.querySelector('.btn-load-more');
       if (lb) lb.style.display = (_activityPage < (pagination.pages || 1)) ? '' : 'none';
-    } catch (_) {
+    } catch (err) {
       const t2 = document.querySelector('.activity-timeline');
-      if (t2 && !append) t2.innerHTML = '<div class="activity-loading"><i class="fas fa-exclamation-circle"></i><span>Failed to load activity.</span></div>';
+      if (t2 && !append) {
+        t2.innerHTML = '<div class="activity-loading"><i class="fas fa-exclamation-circle"></i><span>Failed to load activity: ' +
+          esc(err.message || 'Request failed.') + '</span></div>';
+      }
     }
+  }
+
+  function matchesCurrentActivityFilter(item) {
+    const type = String(item.activity_type || '').toLowerCase();
+    if (_activityType === 'all') return true;
+    if (_activityType === 'login') return type === 'login' || type === 'logout';
+    return false;
+  }
+
+  function matchesActivityDateRange(item) {
+    const date = String(item.created_at || '').slice(0, 10);
+    return (!_activityDateFrom || date >= _activityDateFrom)
+      && (!_activityDateTo || date <= _activityDateTo);
+  }
+
+  function normalizeUserActivity(item) {
+    return ActivityDisplay.normalizeUserActivity(item);
   }
 
   function setupActivityFilters() {

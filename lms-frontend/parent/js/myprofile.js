@@ -524,29 +524,60 @@
 
     const severityColors = { warning: '#f59e0b', critical: '#ef4444', info: '#9ca3af' };
 
+    let parentItems = [];
+    let parentActivityError = null;
+    let userItems = [];
+    let userActivityError = null;
+
     try {
-      const res   = await ParentActivityAPI.getByPerformer(_user.user_id, { limit: 50 });
-      const items = Array.isArray(res.data) ? res.data : [];
+      const res = await ParentActivityAPI.getByPerformer(_user.user_id, { limit: 50 });
+      parentItems = Array.isArray(res.data) ? res.data : [];
+    } catch (err) {
+      parentActivityError = err;
+    }
 
-      if (loading) loading.style.display = 'none';
-
-      if (!items.length) {
-        if (empty) empty.style.display = '';
-        return;
+    if (_user && _user.uuid) {
+      try {
+        const res = await API.get(API_ENDPOINTS.USER_ACTIVITY(_user.uuid));
+        const rows = Array.isArray(res.data) ? res.data : [];
+        userItems = rows.map(normalizeUserActivity);
+      } catch (err) {
+        userActivityError = err;
       }
+    } else {
+      userActivityError = new Error('Current user identifier is unavailable.');
+    }
 
-      list.style.display = '';
-      list.innerHTML = items.map(a => {
-        const type   = a.activity_type || 'api_access';
-        const meta   = activityIcons[type] || activityIcons.api_access;
-        const desc   = a.description || capitalize(type.replace(/_/g, ' '));
-        const entity = a.entity_type
-          ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(capitalize(a.entity_type.replace(/_/g,' ')))}${a.entity_id ? ` #${esc(String(a.entity_id))}` : ''}</div>`
-          : '';
-        const sev    = a.severity && a.severity !== 'info'
-          ? `<span style="font-size:.7rem;font-weight:600;color:${severityColors[a.severity] || '#9ca3af'};margin-left:.5rem;text-transform:uppercase;">${esc(a.severity)}</span>`
-          : '';
-        return `
+    if (loading) loading.style.display = 'none';
+
+    const items = parentItems.concat(userItems)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    if (!items.length) {
+      if (empty) {
+        empty.style.display = '';
+        const message = empty.querySelector('span');
+        if (message) {
+          message.textContent = parentActivityError || userActivityError
+            ? 'Unable to load activity. Please try again later.'
+            : 'No activity recorded yet.';
+        }
+      }
+      return;
+    }
+
+    list.style.display = '';
+    list.innerHTML = items.map(a => {
+      const type   = String(a.activity_type || 'api_access').toLowerCase();
+      const meta   = activityIcons[type] || activityIcons.api_access;
+      const desc   = a.description || capitalize(type.replace(/_/g, ' '));
+      const entity = a.entity_type
+        ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(capitalize(a.entity_type.replace(/_/g,' ')))}${a.entity_id ? ` #${esc(String(a.entity_id))}` : ''}</div>`
+        : (a.ip_address ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(a.ip_address)}</div>` : '');
+      const sev    = a.severity && a.severity !== 'info'
+        ? `<span style="font-size:.7rem;font-weight:600;color:${severityColors[a.severity] || '#9ca3af'};margin-left:.5rem;text-transform:uppercase;">${esc(a.severity)}</span>`
+        : '';
+      return `
         <div style="display:flex;gap:1rem;padding:.875rem 1.25rem;border-bottom:1px solid #f3f4f6;align-items:flex-start;">
           <div style="width:34px;height:34px;border-radius:50%;background:${meta.color}22;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:.1rem;">
             <i class="fas ${meta.icon}" style="color:${meta.color};font-size:.8rem;"></i>
@@ -557,11 +588,16 @@
           </div>
           <span style="font-size:.75rem;color:#9ca3af;white-space:nowrap;">${fmtRelTime(a.created_at)}</span>
         </div>`;
-      }).join('');
-    } catch (err) {
-      if (loading) loading.style.display = 'none';
-      if (empty)  empty.style.display = '';
-    }
+    }).join('') + (
+      parentActivityError || userActivityError
+        ? '<p style="padding:.75rem 1.25rem;color:#b45309;font-size:.78rem;">Some activity could not be loaded.</p>'
+        : ''
+    );
+    if (empty) empty.style.display = 'none';
+  }
+
+  function normalizeUserActivity(item) {
+    return ActivityDisplay.normalizeUserActivity(item);
   }
 
   // ── Discard ──────────────────────────────────────────────────────────────────

@@ -832,6 +832,23 @@ class UserRepository
         }
     }
 
+    public function markEmailVerified(int $id): bool
+    {
+        try {
+            $stmt = $this->db->prepare("
+                UPDATE users
+                SET is_email_verified = 1,
+                    email_verification_token_hash = NULL,
+                    email_verification_expires_at = NULL
+                WHERE user_id = :id
+            ");
+            return $stmt->execute(['id' => $id]);
+        } catch (\PDOException $e) {
+            error_log("Mark Email Verified Error: " . $e->getMessage());
+            return false;
+        }
+    }
+
     public function completeAccountInvitation(int $userId, string $newPassword, string $token): bool
     {
         try {

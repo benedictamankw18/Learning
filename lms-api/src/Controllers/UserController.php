@@ -1104,6 +1104,56 @@ class UserController
         Response::serverError('Failed to reset password');
     }
 
+    public function verifyEmailByAdmin(array $user, string $uuid): void
+    {
+        $sanitizedUuid = UuidHelper::sanitize($uuid);
+        if (!$sanitizedUuid) {
+            Response::badRequest('Invalid UUID format');
+            return;
+        }
+
+        $actorIsSuperAdmin = AccessControl::isSuperAdmin($user);
+        if (!AccessControl::isAdmin($user) && !$actorIsSuperAdmin) {
+            Response::forbidden('Only admins can verify user email addresses');
+            return;
+        }
+
+        $targetUser = $this->userRepo->findByUuid($sanitizedUuid);
+        if (!$targetUser) {
+            Response::notFound('User not found');
+            return;
+        }
+
+        if (!$actorIsSuperAdmin && !AccessControl::canManageUser($user, $targetUser)) {
+            // 404 avoids confirming that a user exists in another institution.
+            // Super admins may manually verify self-registered users of any role.
+            Response::notFound('User not found');
+            return;
+        }
+
+        if (!empty($targetUser['is_email_verified'])) {
+            $targetUser = $this->userRepo->findByUuid($sanitizedUuid) ?: $targetUser;
+            Response::success(['message' => 'Email address is already verified', 'user' => $targetUser]);
+            return;
+        }
+
+        if (!$this->userRepo->markEmailVerified((int) $targetUser['user_id'])) {
+            Response::serverError('Failed to verify email address');
+            return;
+        }
+
+        $this->userRepo->logActivity((int) $user['user_id'], 'admin_email_verified', [
+            'target_user_uuid' => $sanitizedUuid,
+            'target_user_id' => (int) $targetUser['user_id'],
+        ]);
+
+        $updatedUser = $this->userRepo->findByUuid($sanitizedUuid);
+        Response::success([
+            'message' => 'Email address verified successfully',
+            'user' => $updatedUser,
+        ]);
+    }
+
     public function getActivity(array $user, string $uuid): void
     {
         $sanitizedUuid = UuidHelper::sanitize($uuid);

@@ -110,7 +110,7 @@ See [Page Inventory](#page-inventory) below for complete list.
 | 3 | Platform Users | `superadmin/users.html` | ✅ Done | P1 |
 | 4 | System Settings 🔒 | `superadmin/system-settings.html` | ✅ Done | P2 |
 | 5 | Roles & Permissions | `superadmin/roles.html` | ✅ Done | P1 |
-| 6 | **Subscriptions & Billing** | `superadmin/subscriptions.html` | ❌ **Create** | P4 |
+| 6 | **Subscription Management** | `superadmin/page/subscriptions.html` | ✅ Done (manual; no billing) | P4 |
 | 7 | **Reports & Analytics** | `superadmin/reports.html` | ❌ **Create** | P3 |
 | 8 | **Activity Logs** | `superadmin/activity-logs.html` | ❌ **Create** | P2 |
 | 9 | **API Management** 🔒 | `superadmin/api-management.html` | ❌ **Create** | P4 |
@@ -322,7 +322,8 @@ See [Page Inventory](#page-inventory) below for complete list.
 **Week 13: Admin Features**
 - [ ] Admin: Complete `settings.html`, `system-logs.html`
 - [ ] Admin: Create `events.html`
-- [ ] Super Admin: Create `subscriptions.html`, `reports.html`
+- [x] Super Admin: Add manual subscription management; payment processing is not enabled
+- [ ] Super Admin: Create `reports.html`
 - [ ] Implement bulk operations (CSV import)
 
 **Week 14: Final Polish**
@@ -378,7 +379,8 @@ lms-frontend/
 │   ├── users.html
 │   ├── roles.html
 │   ├── system-settings.html
-│   ├── subscriptions.html         # TO CREATE
+│   ├── page/
+│   │   └── subscriptions.html     # Manual subscription management
 │   ├── reports.html               # TO CREATE
 │   ├── activity-logs.html         # TO CREATE
 │   ├── api-management.html        # TO CREATE

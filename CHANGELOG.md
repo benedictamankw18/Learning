@@ -33,6 +33,17 @@
 
 # Changelog
 
+## 2026-12-27
+
+### Added
+
+- **Manual admin email verification:** institution admins and super admins can verify self-registered users whose email verification is pending. Added `POST /api/users/{uuid}/verify-email` and `POST /api/superadmin/users/{uuid}/verify-email`, `UserRepository::markEmailVerified()` (sets `is_email_verified = 1` and clears verification token fields), `admin_email_verified` activity logging, and **Verify Email** actions plus **Email unverified** badges in both admin and super admin user tables. Institution admins remain scoped by `AccessControl::canManageUser()`; super admins may verify users of any role.
+- **Role-specific public registration:** redesigned `auth/register.html` to match the login styling with a two-step institution/role check, password visibility toggles, confirmed passwords, and required-field markers. Added `POST /api/auth/register/options` and role-aware `POST /api/auth/register` handling for student and parent self-registration, including auto-generated student usernames/IDs, optional class assignment, parent occupation and communication preferences, and exact-match student linking (Student ID number + student email). Parent records auto-created by role assignment are now enriched instead of triggering a duplicate-key error.
+
+### Fixed
+
+- **Institution Settings Date/Time Format:** enabled and normalized legacy date/time format values (`Y-m-d` → `YYYY-MM-DD`, `H:i:s` → `24`) through the shared date/time formatters and settings save/load paths.
+
 ## 2026-12-25
 
 ### Added

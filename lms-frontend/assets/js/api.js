@@ -345,6 +345,7 @@ const UserAPI = {
     update: (id, data) => API.put(API_ENDPOINTS.USER_BY_ID(id), data),
     delete: (id) => API.delete(API_ENDPOINTS.USER_BY_ID(id)),
     resetPassword: (uuid, data) => API.post(API_ENDPOINTS.USER_RESET_PASSWORD(uuid), data),
+    verifyEmail: (uuid) => API.post(API_ENDPOINTS.USER_VERIFY_EMAIL(uuid), {}),
 };
 
 /**
@@ -384,6 +385,13 @@ const InstitutionAPI = {
 const SubscriptionAPI = {
     getAll: (params) => API.get('/api/subscriptions', params),
     getByInstitution: (institutionId, params = {}) => API.get('/api/subscriptions', { institution_id: institutionId, ...params }),
+    getById: (id) => API.get(`/api/subscriptions/${id}`),
+    getStatistics: () => API.get('/api/subscriptions/stats'),
+    getPlans: () => API.get('/api/subscriptions/plans'),
+    create: (data) => API.post('/api/subscriptions', data),
+    update: (id, data) => API.put(`/api/subscriptions/${id}`, data),
+    renew: (id, data) => API.post(`/api/subscriptions/${id}/renew`, data),
+    cancel: (id) => API.delete(`/api/subscriptions/${id}`),
 };
 
 /**
@@ -412,6 +420,7 @@ const SuperAdminUserAPI = {
     bulk: (data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/bulk`, data),
     import: (data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/import`, data),
     assignRoles: (id, data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/${id}/roles`, data),
+    verifyEmail: (uuid) => API.post(API_ENDPOINTS.SUPERADMIN_USER_VERIFY_EMAIL(uuid), {}),
 };
 
 /**

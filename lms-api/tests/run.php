@@ -55,6 +55,8 @@ require_once __DIR__ . '/FeatureRegistrationTest.php';
 require_once __DIR__ . '/SystemSettingsTest.php';
 require_once __DIR__ . '/ActiveSessionsTest.php';
 require_once __DIR__ . '/InstitutionStatusAuthTest.php';
+require_once __DIR__ . '/SubscriptionManagementTest.php';
 require_once __DIR__ . '/EventEmailServiceTest.php';
+require_once __DIR__ . '/SelfRegistrationAdminVerifyTest.php';
 
 exit(runTests());

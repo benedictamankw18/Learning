@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Utils\Response;
+use App\Utils\SubscriptionDate;
 use App\Utils\Validator;
 use App\Utils\JWTHandler;
 use App\Repositories\UserRepository;
@@ -168,6 +169,11 @@ class AuthController
             Response::validationError(['password' => 'Password must be at least 8 characters']);
             return;
         }
+        if (array_key_exists('confirm_password', $data)
+            && (string) $data['confirm_password'] !== (string) $data['password']) {
+            Response::validationError(['confirm_password' => 'Passwords do not match']);
+            return;
+        }
 
         $institution = $this->institutionRepo->findByInstitutionCode(trim((string) $data['institution_code']));
         if (!$institution) {
@@ -195,7 +201,7 @@ class AuthController
 
         $requestedUsername = trim((string) ($data['username'] ?? ''));
         if ($role === 'parent' && $requestedUsername === '' && $phoneNumber !== '') {
-            $requestedUsername = preg_replace('/s+/', '', $phoneNumber);
+            $requestedUsername = preg_replace('/\s+/', '', $phoneNumber);
         }
         if ($role === 'student' || $requestedUsername === '' || strtolower($requestedUsername) === 'auto-generated') {
             $username = CredentialGenerator::generateUsername($firstName, $lastName, function (string $candidate): bool {
@@ -309,26 +315,20 @@ class AuthController
         }
 
         if ($role === 'parent') {
-            $parentId = $this->parentRepo->create([
+            $parentPayload = [
                 'institution_id' => $institutionId,
-                'user_id' => (int) $userId,
                 'occupation' => trim((string) ($data['occupation'] ?? '')) ?: null,
                 'prefers_email_notifications' => !empty($data['prefers_email_notifications']) ? 1 : 0,
                 'prefers_sms_notifications' => !empty($data['prefers_sms_notifications']) ? 1 : 0,
-            ]);
-            if (!$parentId) {
-                $existingParent = $this->parentRepo->findByUserId((int) $userId);
-                if ($existingParent) {
-                    $parentId = $existingParent ? (int) ($existingParent['parent_id'] ?? 0) : 0;
-                } else {
-                    $parentId = $this->parentRepo->create([
-                        'institution_id' => $institutionId,
-                        'user_id' => (int) $userId,
-                        'occupation' => trim((string) ($data['occupation'] ?? '')) ?: null,
-                        'prefers_email_notifications' => !empty($data['prefers_email_notifications']) ? 1 : 0,
-                        'prefers_sms_notifications' => !empty($data['prefers_sms_notifications']) ? 1 : 0,
-                    ]);
-                }
+            ];
+            $existingParent = $this->parentRepo->findByUserId((int) $userId);
+            if ($existingParent) {
+                // assignRole() may auto-create a minimal parent record; enrich it.
+                $parentId = (int) $existingParent['parent_id'];
+                $this->parentRepo->update($parentId, $parentPayload);
+            } else {
+                $parentPayload['user_id'] = (int) $userId;
+                $parentId = $this->parentRepo->create($parentPayload);
             }
             if (!$parentId) {
                 Response::serverError('Failed to create parent record');
@@ -749,8 +749,13 @@ class AuthController
         }
 
         $institution = $this->institutionRepo->findById($institutionId);
-        return $institution !== null
-            && strtolower((string) ($institution['status'] ?? '')) === 'inactive';
+        if ($institution === null) {
+            return false;
+        }
+
+        $isInactive = strtolower((string) ($institution['status'] ?? '')) === 'inactive';
+        $hasExpired = SubscriptionDate::isExpired($institution['subscription_expires_at'] ?? null);
+        return $isInactive || $hasExpired;
     }
 
     /**

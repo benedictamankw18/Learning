@@ -4,6 +4,7 @@ namespace App\Middleware;
 
 use App\Utils\JWTHandler;
 use App\Utils\Response;
+use App\Utils\SubscriptionDate;
 use App\Config\Database;
 use App\Repositories\RefreshTokenRepository;
 use PDO;
@@ -53,8 +54,9 @@ class AuthMiddleware
             return null;
         }
 
-        if (!empty($user['institution_id'])
-            && strtolower((string) ($user['institution_status'] ?? '')) === 'inactive') {
+        $institutionInactive = strtolower((string) ($user['institution_status'] ?? '')) === 'inactive';
+        $subscriptionExpired = SubscriptionDate::isExpired($user['institution_subscription_expires_at'] ?? null);
+        if (!empty($user['institution_id']) && ($institutionInactive || $subscriptionExpired)) {
             $this->refreshTokenRepo->revokeAllForUser((int) $userId);
             Response::unauthorized('Institution is inactive');
             return null;
@@ -101,6 +103,7 @@ class AuthMiddleware
                     u.is_active,
                     u.is_super_admin,
                     i.status AS institution_status,
+                    i.subscription_expires_at AS institution_subscription_expires_at,
                     u.created_at,
                     GROUP_CONCAT(DISTINCT r.role_name) as roles,
                     GROUP_CONCAT(DISTINCT p.permission_name) as permissions

@@ -27,10 +27,12 @@ test('Teacher quiz editor and sanitizer are wired', function () {
 
     $page = (string) file_get_contents($projectRoot . '/lms-frontend/teacher/page/quizzes.html');
     $js = (string) file_get_contents($projectRoot . '/lms-frontend/teacher/js/quizzes.js');
+    $editor = (string) file_get_contents($projectRoot . '/lms-frontend/teacher/js/quiz-description-editor.js');
     $dashboard = (string) file_get_contents($projectRoot . '/lms-frontend/teacher/dashboard.html');
     $controller = (string) file_get_contents($root . '/src/Controllers/QuizController.php');
 
-    assertContains('id="quizDescriptionEditor"', $page);
+    assertContains('id="quizDescription"', $page);
+    assertContains("var EDITOR_ID = 'quizDescription'", $editor);
     assertContains('quiz-description-editor.js', $dashboard);
     assertContains('assets/js/sanitize.js', $dashboard);
     assertContains('window.QuizDescriptionEditor.getHtml()', $js);

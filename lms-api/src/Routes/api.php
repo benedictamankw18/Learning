@@ -69,6 +69,7 @@ return [
     'DELETE /users/{uuid}/roles/{roleId}' => ['controller' => 'UserController', 'method' => 'removeRole', 'auth' => true],
     'GET /users/{uuid}/activity' => ['controller' => 'UserController', 'method' => 'getActivity', 'auth' => true],
     'POST /users/{uuid}/reset-password' => ['controller' => 'UserController', 'method' => 'resetPassword', 'auth' => true],
+    'POST /users/{uuid}/verify-email' => ['controller' => 'UserController', 'method' => 'verifyEmailByAdmin', 'auth' => true],
     'POST /users/import' => ['controller' => 'UserController', 'method' => 'import', 'auth' => true],
 
     // Superadmin-prefixed user routes (used by frontend under /api/superadmin/users)
@@ -79,6 +80,7 @@ return [
     'DELETE /superadmin/users/{uuid}' => ['controller' => 'UserController', 'method' => 'delete', 'auth' => true],
     'POST /superadmin/users/{uuid}/roles' => ['controller' => 'UserController', 'method' => 'assignRoles', 'auth' => true],
     'POST /superadmin/users/{uuid}/reset-password' => ['controller' => 'UserController', 'method' => 'resetPassword', 'auth' => true],
+    'POST /superadmin/users/{uuid}/verify-email' => ['controller' => 'UserController', 'method' => 'verifyEmailByAdmin', 'auth' => true],
     'POST /superadmin/users/bulk' => ['controller' => 'UserController', 'method' => 'bulk', 'auth' => true],
     'POST /superadmin/users/import' => ['controller' => 'UserController', 'method' => 'import', 'auth' => true],
 
@@ -577,7 +579,7 @@ return [
 
     // Subscription routes (Billing & Subscription Management)
     'GET /subscriptions' => ['controller' => 'SubscriptionController', 'method' => 'index', 'auth' => true],
-    'GET /subscriptions/plans' => ['controller' => 'SubscriptionController', 'method' => 'getPlans', 'auth' => false],
+    'GET /subscriptions/plans' => ['controller' => 'SubscriptionController', 'method' => 'getPlans', 'auth' => true],
     'GET /subscriptions/stats' => ['controller' => 'SubscriptionController', 'method' => 'getStatistics', 'auth' => true],
     'GET /subscriptions/institution/{institutionId}/active' => ['controller' => 'SubscriptionController', 'method' => 'getActiveSubscription', 'auth' => true],
     'GET /subscriptions/check/{institutionId}' => ['controller' => 'SubscriptionController', 'method' => 'checkStatus', 'auth' => true],

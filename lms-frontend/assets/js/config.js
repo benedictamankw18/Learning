@@ -217,6 +217,7 @@ const API_ENDPOINTS = {
     USER_PROFILE: '/api/users/profile',
     USER_ACTIVITY: (uuid) => `/api/users/${uuid}/activity`,
     USER_RESET_PASSWORD: (uuid) => `/api/users/${uuid}/reset-password`,
+    USER_VERIFY_EMAIL: (uuid) => `/api/users/${uuid}/verify-email`,
 
     // Auth actions
     AUTH_CHANGE_PASSWORD: '/api/auth/change-password',
@@ -242,6 +243,7 @@ const API_ENDPOINTS = {
     // Superadmin users
     SUPERADMIN_USERS: '/api/superadmin/users',
     SUPERADMIN_USER_BY_ID: (id) => `/api/superadmin/users/${id}`,
+    SUPERADMIN_USER_VERIFY_EMAIL: (uuid) => `/api/superadmin/users/${uuid}/verify-email`,
 
     // Superadmin Activity
     SUPERADMIN_ACTIVITY: '/api/superadmin-activity',

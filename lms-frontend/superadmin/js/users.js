@@ -277,6 +277,7 @@
                             <div>
                                 <div class="user-cell-name">${esc(u.first_name)} ${esc(u.last_name)}</div>
                                 <div class="user-cell-sub">@${esc(u.username || u.email)}</div>
+                                ${Number(u.is_email_verified) !== 1 ? '<div class="email-unverified-label">Email unverified</div>' : ''}
                             </div>
                         </div>
                     </td>
@@ -285,6 +286,9 @@
                     <td style="font-size: 0.875rem; color: var(--text-secondary, #64748b);">${lastLogin}</td>
                     <td>
                         <div class="user-actions">
+                            ${Number(u.is_email_verified) !== 1 ? `<button class="btn-verify" onclick="userVerifyEmail('${esc(uuid)}', '${esc((u.first_name || '') + ' ' + (u.last_name || ''))}')" title="Verify Email" ${uuid ? '' : 'disabled'}>
+                                <i class="fas fa-envelope-circle-check"></i>
+                            </button>` : ''}
                             <button class="btn-edit" onclick="userEdit('${esc(uuid)}')" title="Edit" ${uuid ? '' : 'disabled'}>
                                 <i class="fas fa-edit"></i>
                             </button>
@@ -652,6 +656,26 @@
     // ─── Delete & Bulk Operations ──────────────────────────────────────────────
     window.userEdit = function (userId) {
         openUserModal(userId);
+    };
+
+    window.userVerifyEmail = function (userId, name) {
+        if (!userId) return;
+        confirm_(
+            'Verify Email',
+            `Mark the email address${name ? ' for ' + name : ''} as verified?`,
+            async () => {
+                try {
+                    await SuperAdminUserAPI.verifyEmail(userId);
+                    toast('Email address verified', 'success');
+                    await loadUsers();
+                    renderStats();
+                    renderTable();
+                } catch (err) {
+                    console.error('Verify email error:', err);
+                    toast('Failed to verify email', 'error');
+                }
+            }
+        );
     };
 
     window.userDelete = function (userId, name) {
