@@ -2356,6 +2356,18 @@
     box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
 }
 
+.db-schedule-dialog[open] {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    margin: 0;
+    width: min(420px, calc(100% - 2rem));
+    max-width: none;
+    padding: 1.5rem;
+    border: 0;
+    border-radius: 12px;
+}
+
 .db-btn-analyze {
     background: linear-gradient(135deg, #06b6d4, #22d3ee);
     color: white;
@@ -2611,6 +2623,16 @@
     content: '●';
     color: #ef4444;
     font-size: 1.2rem;
+}
+
+.db-history-message {
+    text-align: center;
+    padding: 2rem;
+    color: var(--text-tertiary, #64748b);
+}
+
+.db-history-error {
+    color: #b91c1c;
 }
 
 /* Responsive design for database page */

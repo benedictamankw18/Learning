@@ -514,6 +514,19 @@ return [
     'POST /superadmin-activity' => ['controller' => 'SuperadminActivityController', 'method' => 'store', 'auth' => true],
     'DELETE /superadmin-activity/cleanup' => ['controller' => 'SuperadminActivityController', 'method' => 'cleanup', 'auth' => true],
 
+    // Superadmin database management (backups and destructive maintenance)
+    'GET /database-management/stats' => ['controller' => 'DatabaseManagementController', 'method' => 'stats', 'auth' => true],
+    'GET /database-management/backups' => ['controller' => 'DatabaseManagementController', 'method' => 'listBackups', 'auth' => true],
+    'POST /database-management/backups' => ['controller' => 'DatabaseManagementController', 'method' => 'createBackup', 'auth' => true],
+    'GET /database-management/backups/{name}/download' => ['controller' => 'DatabaseManagementController', 'method' => 'downloadBackup', 'auth' => true],
+    'DELETE /database-management/backups/{name}' => ['controller' => 'DatabaseManagementController', 'method' => 'deleteBackup', 'auth' => true],
+    'POST /database-management/backups/{name}/restore' => ['controller' => 'DatabaseManagementController', 'method' => 'restoreBackup', 'auth' => true],
+    'POST /database-management/restore-upload' => ['controller' => 'DatabaseManagementController', 'method' => 'restoreUpload', 'auth' => true],
+    'POST /database-management/maintenance' => ['controller' => 'DatabaseManagementController', 'method' => 'maintenance', 'auth' => true],
+    'POST /database-management/reset' => ['controller' => 'DatabaseManagementController', 'method' => 'reset', 'auth' => true],
+    'GET /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'getSchedule', 'auth' => true],
+    'PUT /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'saveSchedule', 'auth' => true],
+
     // Alias routes for frontend logs UI
     'GET /logs' => ['controller' => 'SuperadminActivityController', 'method' => 'index', 'auth' => true],
     'GET /logs/stats' => ['controller' => 'SuperadminActivityController', 'method' => 'stats', 'auth' => true],

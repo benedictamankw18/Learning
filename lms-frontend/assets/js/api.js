@@ -265,13 +265,19 @@ class APIService {
             console.warn('Auth.getToken threw for upload', e);
         }
 
-        const response = await fetch(`${this.baseURL}${url}`, {
-            method: 'POST',
-            headers,
-            body: formData, // Don't set Content-Type for FormData
-        });
-
-        return await this.handleResponse(response);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+        try {
+            const response = await fetch(`${this.baseURL}${url}`, {
+                method: 'POST',
+                headers,
+                body: formData, // Don't set Content-Type for FormData
+                signal: controller.signal,
+            });
+            return await this.handleResponse(response);
+        } finally {
+            clearTimeout(timeoutId);
+        }
     }
 
     /**
@@ -298,7 +304,10 @@ class APIService {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(downloadUrl);
         } catch (error) {
-            throw new Error('Failed to download file: ' + error.message);
+            const message = error instanceof TypeError && error.message === 'Failed to fetch'
+                ? 'The browser could not fetch the backup. Disable download-manager extensions such as IDM for localhost, then try again.'
+                : error.message;
+            throw new Error('Failed to download file: ' + message);
         }
     }
 }
@@ -392,6 +401,29 @@ const SubscriptionAPI = {
     update: (id, data) => API.put(`/api/subscriptions/${id}`, data),
     renew: (id, data) => API.post(`/api/subscriptions/${id}/renew`, data),
     cancel: (id) => API.delete(`/api/subscriptions/${id}`),
+};
+
+const DatabaseManagementAPI = {
+    getStats: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/stats`),
+    getBackups: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups`),
+    createBackup: () => API.post(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups`, {}),
+    deleteBackup: (name) => API.delete(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}`),
+    restoreBackup: (name, confirmation) => API.post(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}/restore`,
+        { confirmation }
+    ),
+    restoreUpload: (formData) => API.upload(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/restore-upload`, formData),
+    maintenance: (operation, confirmation) => API.post(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/maintenance`,
+        { operation, confirmation }
+    ),
+    reset: (confirmation) => API.post(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/reset`, { confirmation }),
+    getSchedule: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`),
+    saveSchedule: (schedule) => API.put(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`, schedule),
+    downloadBackup: (name) => API.download(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}/download`,
+        name
+    ),
 };
 
 /**

@@ -19,42 +19,25 @@
         return;
     }
     
-    // Listen for page load event from hash router
+    // The settings form is injected by the hash router, so initialize after that page loads.
     document.addEventListener('page:loaded', function(e) {
         if (e.detail && e.detail.page === 'system') {
-            console.log('System page loaded via event, initializing...');
             requestAnimationFrame(() => {
-                setTimeout(() => {
-                    initializeSystemSettings();
-                }, 10);
+                initializeSystemSettings();
             });
         }
     });
-    
-    // Also try to initialize on script load (for initial page load)
-    requestAnimationFrame(() => {
-        setTimeout(() => {
-            initializeSystemSettings();
-        }, 10);
-    });
-    
-    function initializeSystemSettings(retryCount = 0) {
-        console.log('initializeSystemSettings called, retry:', retryCount);
+
+    function initializeSystemSettings() {
+        const root = document.querySelector('.system-settings-page');
+        if (!root) return;
         
         // Tab switching
-        const tabs = document.querySelectorAll('.settings-tab');
-        const panels = document.querySelectorAll('.settings-panel');
-        
-        console.log('Found tabs:', tabs.length);
-        console.log('Found panels:', panels.length);
+        const tabs = root.querySelectorAll('.settings-tab');
+        const panels = root.querySelectorAll('.settings-panel');
         
         if (tabs.length === 0 || panels.length === 0) {
-            if (retryCount < 10) {
-                console.warn('Settings page elements not found, retrying...', retryCount + 1);
-                setTimeout(() => initializeSystemSettings(retryCount + 1), 50);
-            } else {
-                console.error('Failed to find settings page elements after 10 retries');
-            }
+            console.error('System settings tabs or panels were not found.');
             return;
         }
 

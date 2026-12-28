@@ -254,6 +254,7 @@ const API_ENDPOINTS = {
     SUPERADMIN_ACTIVITY_BY_SEVERITY: (severity) => `/api/superadmin-activity/severity/${severity}`,
     SUPERADMIN_ACTIVITY_BY_PERFORMER: (userId) => `/api/superadmin-activity/performer/${userId}`,
     SUPERADMIN_ACTIVITY_CLEANUP: '/api/superadmin-activity/cleanup',
+    DATABASE_MANAGEMENT: '/api/database-management',
 
     // Admin Activity
     ADMIN_ACTIVITY: '/api/admin-activity',
