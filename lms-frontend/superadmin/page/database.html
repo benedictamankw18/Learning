@@ -57,8 +57,8 @@
               Create Backup Now
             </button>
             <button class="db-btn-secondary" id="dbScheduleBackup">
-              <i class="fas fa-cog"></i>
-              Schedule Automatic Backup
+              <i class="fas fa-calendar-alt"></i>
+              Manage Scheduled Backups
             </button>
             <button class="db-btn-secondary" id="dbViewBackups">
               <i class="fas fa-history"></i>
@@ -157,16 +157,37 @@
     </div>
   </div>
 
+<dialog id="dbSchedulesDialog" class="modal-popup db-schedule-dialog db-schedules-dialog">
+  <div>
+    <h3 style="margin-top:0;">Automatic Backup Schedules</h3>
+    <p>Review, edit, or remove the daily backup times configured for this server.</p>
+    <div id="dbScheduleRows" class="db-schedule-list">
+      <p class="db-schedule-empty">Loading schedules…</p>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.25rem;">
+      <button type="button" class="btn-secondary" id="dbSchedulesClose">Close</button>
+      <button type="button" class="btn-primary" id="dbAddSchedule">Add schedule</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dbScheduleDialog" class="modal-popup db-schedule-dialog">
   <form id="dbScheduleForm">
-    <h3 style="margin-top:0;">Schedule Automatic Backup</h3>
-    <p>Runs daily at the selected server time. Changing the time or enabling the schedule makes the new schedule eligible to run that day. The Docker scheduler checks every minute.</p>
+    <h3 id="dbScheduleTitle" style="margin-top:0;">Schedule Automatic Backup</h3>
+    <p>Runs daily at each selected server time. You can add up to 10 distinct times; the Docker scheduler checks every minute.</p>
     <label style="display:flex;gap:.5rem;align-items:center;margin:.75rem 0;">
       <input type="checkbox" name="enabled"> Enable daily backup
     </label>
-    <label style="display:flex;flex-direction:column;gap:.25rem;">Backup time
-      <input type="time" name="time" required value="02:00">
-    </label>
+    <div class="db-schedule-times">
+      <span>Backup times</span>
+      <div id="dbScheduleTimes">
+        <div class="db-schedule-time-row">
+          <input type="time" name="backupTime" required value="02:00">
+          <button type="button" class="btn-secondary" data-remove-schedule-time disabled>Remove</button>
+        </div>
+      </div>
+      <button type="button" class="btn-secondary" id="dbAddScheduleTime">Add time</button>
+    </div>
     <label style="display:flex;flex-direction:column;gap:.25rem;margin-top:.75rem;">Keep backups for (days)
       <input type="number" name="retention_days" min="1" max="365" required value="14">
     </label>

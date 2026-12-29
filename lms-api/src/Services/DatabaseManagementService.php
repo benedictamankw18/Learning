@@ -342,46 +342,72 @@ class DatabaseManagementService
         $this->ensureBackupDirectory();
         $path = $this->schedulePath();
         if (!is_file($path)) {
-            return $this->addScheduleStatus([
+            $schedule = $this->normalizeSchedule([
                 'enabled' => false,
-                'time' => '02:00',
+                'times' => ['02:00'],
                 'retention_days' => 14,
-                'last_run_date' => null,
+                'last_runs' => [],
             ]);
+            $schedule['configured'] = false;
+            return $this->addScheduleStatus($schedule);
         }
         $schedule = json_decode((string) file_get_contents($path), true);
         if (!is_array($schedule)) {
             throw new RuntimeException('Backup schedule file is invalid');
         }
-        return $this->addScheduleStatus(array_merge(
-            ['enabled' => false, 'time' => '02:00', 'retention_days' => 14, 'last_run_date' => null],
-            $schedule
-        ));
+        $schedule = $this->normalizeSchedule($schedule);
+        $schedule['configured'] = true;
+        return $this->addScheduleStatus($schedule);
     }
 
     public function saveSchedule(array $input): array
     {
         $enabled = filter_var($input['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-        $time = (string) ($input['time'] ?? '');
+        $rawTimes = $input['times'] ?? (isset($input['time']) ? [$input['time']] : null);
         $retentionDays = filter_var($input['retention_days'] ?? null, FILTER_VALIDATE_INT);
-        if ($enabled === null || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)
-            || $retentionDays === false || $retentionDays < 1 || $retentionDays > 365) {
-            throw new RuntimeException('Provide a valid enabled flag, daily time, and retention between 1 and 365 days');
+        if ($enabled === null || $retentionDays === false || $retentionDays < 1 || $retentionDays > 365) {
+            throw new \InvalidArgumentException('Provide a valid enabled flag and retention between 1 and 365 days');
         }
+        $times = $this->validateScheduleTimes($rawTimes);
 
         $existing = $this->getSchedule();
         $scheduleChanged = (bool) ($existing['enabled'] ?? false) !== $enabled
-            || (string) ($existing['time'] ?? '02:00') !== $time;
+            || $existing['times'] !== $times;
+        $lastRuns = [];
+        foreach ($times as $time) {
+            if (isset($existing['last_runs'][$time])) {
+                $lastRuns[$time] = $existing['last_runs'][$time];
+            }
+        }
         $schedule = [
             'enabled' => $enabled,
-            'time' => $time,
+            'times' => $times,
             'retention_days' => $retentionDays,
-            'last_run_date' => $scheduleChanged ? null : ($existing['last_run_date'] ?? null),
-            'last_run_at' => $scheduleChanged ? null : ($existing['last_run_at'] ?? null),
+            'last_runs' => $lastRuns,
             'updated_at' => $scheduleChanged ? date(DATE_ATOM) : ($existing['updated_at'] ?? null),
         ];
         $this->writeSchedule($schedule);
+        $schedule['configured'] = true;
         return $this->addScheduleStatus($schedule);
+    }
+
+    public function deleteSchedule(): void
+    {
+        $this->ensureBackupDirectory();
+        $lock = fopen($this->backupDirectory . DIRECTORY_SEPARATOR . 'schedule.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Could not lock backup scheduler');
+        }
+
+        try {
+            $path = $this->schedulePath();
+            if (is_file($path) && !unlink($path)) {
+                throw new RuntimeException('Could not remove backup schedule');
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 
     public function runScheduledBackupIfDue(): ?array
@@ -395,14 +421,28 @@ class DatabaseManagementService
             $schedule = $this->getSchedule();
             $now = new \DateTimeImmutable('now', $this->scheduleTimezone());
             $today = $now->format('Y-m-d');
-            if (empty($schedule['enabled']) || $now->format('H:i') < $schedule['time'] || $this->hasRunToday($schedule, $today)) {
+            if (empty($schedule['enabled'])) {
+                return null;
+            }
+
+            $dueTime = $this->dueScheduleTime($schedule, $now);
+            if ($dueTime === null) {
                 return null;
             }
 
             $backup = $this->createBackup('scheduled');
-            $schedule['last_run_date'] = $today;
-            $schedule['last_run_at'] = $now->format(DATE_ATOM);
-            unset($schedule['timezone'], $schedule['next_run_at'], $schedule['next_run_due'], $schedule['next_run_label']);
+            $schedule['last_runs'][$dueTime] = [
+                'date' => $today,
+                'at' => $now->format(DATE_ATOM),
+            ];
+            unset(
+                $schedule['timezone'],
+                $schedule['next_run_at'],
+                $schedule['next_run_time'],
+                $schedule['next_run_due'],
+                $schedule['next_run_label'],
+                $schedule['next_runs']
+            );
             $this->writeSchedule($schedule);
             $this->removeExpiredBackups((int) $schedule['retention_days']);
             return $backup;
@@ -417,42 +457,144 @@ class DatabaseManagementService
         $timezone = $this->scheduleTimezone();
         $schedule['timezone'] = $timezone->getName();
         $schedule['next_run_at'] = null;
+        $schedule['next_run_time'] = null;
         $schedule['next_run_due'] = false;
+        $schedule['next_runs'] = [];
 
         if (empty($schedule['enabled'])) {
             return $schedule;
         }
 
         $now = new \DateTimeImmutable('now', $timezone);
-        $nextRun = $now->setTime(
-            (int) substr((string) $schedule['time'], 0, 2),
-            (int) substr((string) $schedule['time'], 3, 2)
-        );
-        if ($this->hasRunToday($schedule, $now->format('Y-m-d'))) {
-            $nextRun = $nextRun->modify('+1 day');
-        } else {
-            $schedule['next_run_due'] = $nextRun <= $now;
+        $today = $now->format('Y-m-d');
+        $nextRuns = [];
+        foreach ($schedule['times'] as $time) {
+            $nextRun = $now->setTime(
+                (int) substr($time, 0, 2),
+                (int) substr($time, 3, 2)
+            );
+            $hasRunToday = $this->hasRunAtTimeToday($schedule, $time, $today);
+            if ($hasRunToday) {
+                $nextRun = $nextRun->modify('+1 day');
+            }
+            $nextRuns[] = [
+                'time' => $time,
+                'at' => $nextRun,
+                'due' => !$hasRunToday && $nextRun <= $now,
+            ];
         }
+        usort($nextRuns, static function (array $left, array $right): int {
+            return $left['at'] <=> $right['at'];
+        });
 
-        $schedule['next_run_at'] = $nextRun->format(DATE_ATOM);
-        $schedule['next_run_label'] = $nextRun->format('Y-m-d H:i');
+        $schedule['next_runs'] = array_map(static function (array $run): array {
+            return [
+                'time' => $run['time'],
+                'next_run_at' => $run['at']->format(DATE_ATOM),
+                'next_run_label' => $run['at']->format('Y-m-d H:i'),
+                'due' => $run['due'],
+            ];
+        }, $nextRuns);
+        $nextRun = $schedule['next_runs'][0];
+        $schedule['next_run_at'] = $nextRun['next_run_at'];
+        $schedule['next_run_time'] = $nextRun['time'];
+        $schedule['next_run_due'] = $nextRun['due'];
+        $schedule['next_run_label'] = $nextRun['next_run_label'];
         return $schedule;
     }
 
-    private function hasRunToday(array $schedule, string $today): bool
+    private function normalizeSchedule(array $schedule): array
     {
-        if (($schedule['last_run_date'] ?? '') !== $today) {
+        $legacyTime = (string) ($schedule['time'] ?? '02:00');
+        $times = array_key_exists('times', $schedule)
+            ? $this->validateScheduleTimes($schedule['times'])
+            : $this->validateScheduleTimes([$legacyTime]);
+
+        $lastRuns = $schedule['last_runs'] ?? [];
+        if (!is_array($lastRuns)) {
+            throw new RuntimeException('Backup schedule run history is invalid');
+        }
+        if (!array_key_exists('last_runs', $schedule) && !empty($schedule['last_run_date'])) {
+            $lastRuns[$legacyTime] = [
+                'date' => $schedule['last_run_date'],
+                'at' => $schedule['last_run_at'] ?? null,
+                'updated_at' => $schedule['updated_at'] ?? null,
+                'legacy' => true,
+            ];
+        }
+
+        $normalizedRuns = [];
+        foreach ($times as $time) {
+            if (isset($lastRuns[$time]) && is_array($lastRuns[$time])) {
+                $normalizedRuns[$time] = $lastRuns[$time];
+            }
+        }
+
+        unset($schedule['time'], $schedule['last_run_date'], $schedule['last_run_at']);
+        unset(
+            $schedule['timezone'],
+            $schedule['next_run_at'],
+            $schedule['next_run_time'],
+            $schedule['next_run_due'],
+            $schedule['next_run_label'],
+            $schedule['next_runs']
+        );
+        $schedule['times'] = $times;
+        $schedule['last_runs'] = $normalizedRuns;
+        $schedule['enabled'] = (bool) ($schedule['enabled'] ?? false);
+        $schedule['retention_days'] = (int) ($schedule['retention_days'] ?? 14);
+        return $schedule;
+    }
+
+    private function validateScheduleTimes(mixed $times): array
+    {
+        if (!is_array($times) || count($times) < 1 || count($times) > 10) {
+            throw new \InvalidArgumentException('Choose between 1 and 10 daily backup times');
+        }
+
+        $validated = [];
+        foreach ($times as $time) {
+            if (!is_string($time) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)) {
+                throw new \InvalidArgumentException('Each backup time must use HH:MM in 24-hour format');
+            }
+            if (in_array($time, $validated, true)) {
+                throw new \InvalidArgumentException('Backup times must be unique');
+            }
+            $validated[] = $time;
+        }
+        sort($validated, SORT_STRING);
+        return $validated;
+    }
+
+    private function dueScheduleTime(array $schedule, \DateTimeImmutable $now): ?string
+    {
+        $today = $now->format('Y-m-d');
+        foreach ($schedule['times'] as $time) {
+            if ($now->format('H:i') >= $time && !$this->hasRunAtTimeToday($schedule, $time, $today)) {
+                return $time;
+            }
+        }
+        return null;
+    }
+
+    private function hasRunAtTimeToday(array $schedule, string $time, string $today): bool
+    {
+        $run = $schedule['last_runs'][$time] ?? null;
+        if (!is_array($run) || ($run['date'] ?? '') !== $today) {
             return false;
         }
-        if (empty($schedule['updated_at'])) {
+        if (empty($run['legacy'])) {
             return true;
         }
-        if (empty($schedule['last_run_at'])) {
+        if (empty($run['updated_at'])) {
+            return true;
+        }
+        if (empty($run['at'])) {
             return false;
         }
 
-        return new \DateTimeImmutable($schedule['last_run_at'])
-            >= new \DateTimeImmutable($schedule['updated_at']);
+        return new \DateTimeImmutable($run['at'])
+            >= new \DateTimeImmutable($run['updated_at']);
     }
 
     private function scheduleTimezone(): \DateTimeZone

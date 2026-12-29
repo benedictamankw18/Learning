@@ -18,14 +18,15 @@ should be restored using the deployment procedure in `ubuntu/restore.sh`.
 
 ## Automatic backups
 
-The schedule saved in the page is daily and uses the API's `APP_TIMEZONE`.
+The schedule saved in the page supports up to 10 distinct daily times and uses
+the API's `APP_TIMEZONE`. Use **Manage Scheduled Backups** to view, edit, add,
+or remove configured times.
 Docker Compose runs a dedicated backup-scheduler service in the API image.
 It invokes the runner every minute, creates a backup once the configured time
 is reached, then prunes backups older than the configured retention period.
-The enabled schedule and its next run appear at the top of the Recent Backups
-table; a completed scheduled dump appears there as a normal backup. Changing
-the enabled state or time starts a new schedule and can allow another run that
-day; an unchanged schedule runs at most once per day. Check its logs with
+Each configured time can run once per day. Recent Backups lists only completed
+backup files; a completed scheduled dump appears there like any other backup.
+Check scheduler logs with
 `docker compose logs backup-scheduler` if a scheduled backup does not appear.
 The runner is idempotent across multiple instances.
 

@@ -19,12 +19,14 @@ test('Database management endpoints are authenticated and superadmin-only', func
         'POST /database-management/reset',
         'GET /database-management/schedule',
         'PUT /database-management/schedule',
+        'DELETE /database-management/schedule',
     ] as $route) {
         assertContains("'" . $route . "' => ['controller' => 'DatabaseManagementController'", $routes);
     }
     assertContains("'auth' => true", substr($routes, strpos($routes, "'GET /database-management/stats'"), 2000));
     assertContains('AccessControl::isSuperAdmin($user)', $controller);
     assertContains("Content-Disposition: inline", $download);
+    assertContains('requireSuperAdmin($user)', testMethodBody($controller, 'deleteSchedule'));
 });
 
 test('Destructive database actions require typed confirmation and create safety backups', function () {
@@ -73,7 +75,7 @@ test('Database backup and restore streams remove MariaDB DEFINER comments across
     assertTrue(strpos($sql, 'DEFINER=') === false);
 });
 
-test('Changing a daily schedule resets its run guard but retention edits preserve it', function () {
+test('Multiple daily backup times migrate legacy schedules and track runs independently', function () {
     require_once __DIR__ . '/../src/Services/DatabaseManagementService.php';
 
     $backupDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'lms-schedule-test-' . bin2hex(random_bytes(4));
@@ -91,60 +93,86 @@ test('Changing a daily schedule resets its run guard but retention edits preserv
         $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
         file_put_contents($backupDirectory . DIRECTORY_SEPARATOR . 'schedule.json', json_encode([
             'enabled' => true,
-            'time' => '01:00',
+            'time' => '03:00',
             'retention_days' => 14,
             'last_run_date' => $today,
-            'last_run_at' => $today . 'T01:00:00+00:00',
+            'last_run_at' => $today . 'T03:05:00+00:00',
+            'updated_at' => $today . 'T02:50:00+00:00',
         ]));
 
-        $rescheduled = $service->saveSchedule([
+        $legacySchedule = $service->getSchedule();
+        assertSame(['03:00'], $legacySchedule['times']);
+        assertSame(true, $legacySchedule['last_runs']['03:00']['legacy']);
+
+        $multiTimeSchedule = $service->saveSchedule([
             'enabled' => true,
-            'time' => '02:35',
+            'times' => ['13:00', '03:00'],
             'retention_days' => 14,
         ]);
-        assertSame(null, $rescheduled['last_run_date']);
-        assertSame('UTC', $rescheduled['timezone']);
-        assertTrue(is_string($rescheduled['next_run_at']));
-        assertTrue(is_string($rescheduled['next_run_label']));
+        assertSame(['03:00', '13:00'], $multiTimeSchedule['times']);
+        assertSame('UTC', $multiTimeSchedule['timezone']);
+        assertSame('13:00', $multiTimeSchedule['next_run_time']);
+        assertSame(2, count($multiTimeSchedule['next_runs']));
+        assertTrue(is_string($multiTimeSchedule['next_run_at']));
 
-        $dueSchedule = $service->saveSchedule([
+        $hasRunAtTimeToday = new ReflectionMethod($service, 'hasRunAtTimeToday');
+        $hasRunAtTimeToday->setAccessible(true);
+        assertSame(true, $hasRunAtTimeToday->invoke($service, $multiTimeSchedule, '03:00', $today));
+        assertSame(false, $hasRunAtTimeToday->invoke($service, $multiTimeSchedule, '13:00', $today));
+
+        $dueScheduleTime = new ReflectionMethod($service, 'dueScheduleTime');
+        $dueScheduleTime->setAccessible(true);
+        $runtimeSchedule = [
             'enabled' => true,
-            'time' => '00:00',
-            'retention_days' => 14,
-        ]);
-        assertSame(true, $dueSchedule['next_run_due']);
-
-        $hasRunToday = new ReflectionMethod($service, 'hasRunToday');
-        $hasRunToday->setAccessible(true);
-        assertSame(false, $hasRunToday->invoke($service, [
-            'last_run_date' => $today,
-            'updated_at' => $today . 'T02:34:58+00:00',
-        ], $today));
-        assertSame(false, $hasRunToday->invoke($service, [
-            'last_run_date' => $today,
-            'last_run_at' => $today . 'T01:41:38+00:00',
-            'updated_at' => $today . 'T02:35:00+00:00',
-        ], $today));
-        assertSame(true, $hasRunToday->invoke($service, [
-            'last_run_date' => $today,
-            'last_run_at' => $today . 'T02:35:00+00:00',
-            'updated_at' => $today . 'T01:41:38+00:00',
-        ], $today));
+            'times' => ['03:00', '13:00'],
+            'last_runs' => [],
+        ];
+        $atThree = new DateTimeImmutable($today . ' 03:01:00', new DateTimeZone('UTC'));
+        $atOne = new DateTimeImmutable($today . ' 13:01:00', new DateTimeZone('UTC'));
+        assertSame('03:00', $dueScheduleTime->invoke($service, $runtimeSchedule, $atThree));
+        $runtimeSchedule['last_runs']['03:00'] = ['date' => $today, 'at' => $today . 'T03:01:00+00:00'];
+        assertSame(null, $dueScheduleTime->invoke($service, $runtimeSchedule, $atThree));
+        assertSame('13:00', $dueScheduleTime->invoke($service, $runtimeSchedule, $atOne));
+        $runtimeSchedule['last_runs']['13:00'] = ['date' => $today, 'at' => $today . 'T13:01:00+00:00'];
+        assertSame(null, $dueScheduleTime->invoke($service, $runtimeSchedule, $atOne));
 
         file_put_contents($backupDirectory . DIRECTORY_SEPARATOR . 'schedule.json', json_encode([
             'enabled' => true,
-            'time' => '02:35',
+            'times' => ['03:00', '13:00'],
             'retention_days' => 14,
-            'last_run_date' => $today,
-            'last_run_at' => $today . 'T02:35:00+00:00',
+            'last_runs' => [
+                '03:00' => ['date' => $today, 'at' => $today . 'T03:05:00+00:00'],
+            ],
+            'updated_at' => $today . 'T02:50:00+00:00',
         ]));
         $retentionUpdate = $service->saveSchedule([
             'enabled' => true,
-            'time' => '02:35',
+            'times' => ['03:00', '13:00'],
             'retention_days' => 30,
         ]);
-        assertSame($today, $retentionUpdate['last_run_date']);
+        assertSame($today, $retentionUpdate['last_runs']['03:00']['date']);
+        assertFalse(isset($retentionUpdate['last_runs']['13:00']));
         assertSame(30, $retentionUpdate['retention_days']);
+
+        assertThrows(function () use ($service) {
+            $service->saveSchedule([
+                'enabled' => true,
+                'times' => array_fill(0, 11, '03:00'),
+                'retention_days' => 14,
+            ]);
+        }, InvalidArgumentException::class, 'between 1 and 10');
+        assertThrows(function () use ($service) {
+            $service->saveSchedule([
+                'enabled' => true,
+                'times' => ['03:00', '03:00'],
+                'retention_days' => 14,
+            ]);
+        }, InvalidArgumentException::class, 'unique');
+
+        $service->deleteSchedule();
+        $deletedSchedule = $service->getSchedule();
+        assertSame(false, $deletedSchedule['configured']);
+        assertSame(false, $deletedSchedule['enabled']);
     } finally {
         foreach (['DB_NAME', 'LMS_DATABASE_BACKUP_DIR', 'APP_TIMEZONE'] as $key) {
             if ($previousEnvironment[$key] === null) {
@@ -155,6 +183,7 @@ test('Changing a daily schedule resets its run guard but retention edits preserv
         }
         @unlink($backupDirectory . DIRECTORY_SEPARATOR . 'schedule.json');
         @unlink($backupDirectory . DIRECTORY_SEPARATOR . 'schedule.json.tmp');
+        @unlink($backupDirectory . DIRECTORY_SEPARATOR . 'schedule.lock');
         @rmdir($backupDirectory);
     }
 });
@@ -198,9 +227,21 @@ test('Database management page wires live stats, backup controls, and automatic 
     assertContains('DatabaseManagementAPI.createBackup()', $script);
     assertContains("Daily backup schedule saved.", $script);
     assertContains("DatabaseManagementAPI.getSchedule()", $script);
-    assertContains("Automatic backup schedule", $script);
-    assertContains("schedule.next_run_due", $script);
-    assertContains("schedule.next_run_label", $script);
+    assertContains("Automatic Backup Schedules", $page);
+    assertContains('dbScheduleRows', $page);
+    assertContains('data-schedule-action="edit"', $script);
+    assertContains('data-schedule-action="remove"', $script);
+    assertContains('deleteSchedule: () => API.delete', $api);
+    assertTrue(strpos($script, 'form.elements.enabled.disabled') === false);
+    assertContains('enabled: form.elements.enabled.checked', $script);
+    assertTrue(strpos($script, 'Automatic backup schedule') === false);
+    assertContains('renderBackups(backups)', $script);
+    assertContains("name=\"backupTime\"", $page);
+    assertContains('id="dbAddScheduleTime"', $page);
+    assertContains('up to 10 distinct times', $page);
+    assertContains('data-remove-schedule-time', $page);
+    assertContains('times: times', $script);
+    assertContains('schedule.times', $script);
     assertTrue(strpos($script, 'Ensure the server scheduler is installed') === false);
     assertContains('Disable download-manager extensions such as IDM for localhost', $api);
     assertTrue(strpos($script, 'loadSchedule()') === false);

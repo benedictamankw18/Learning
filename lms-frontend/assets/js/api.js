@@ -420,6 +420,7 @@ const DatabaseManagementAPI = {
     reset: (confirmation) => API.post(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/reset`, { confirmation }),
     getSchedule: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`),
     saveSchedule: (schedule) => API.put(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`, schedule),
+    deleteSchedule: () => API.delete(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`),
     downloadBackup: (name) => API.download(
         `${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}/download`,
         name

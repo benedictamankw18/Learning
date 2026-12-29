@@ -526,6 +526,7 @@ return [
     'POST /database-management/reset' => ['controller' => 'DatabaseManagementController', 'method' => 'reset', 'auth' => true],
     'GET /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'getSchedule', 'auth' => true],
     'PUT /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'saveSchedule', 'auth' => true],
+    'DELETE /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'deleteSchedule', 'auth' => true],
 
     // Alias routes for frontend logs UI
     'GET /logs' => ['controller' => 'SuperadminActivityController', 'method' => 'index', 'auth' => true],

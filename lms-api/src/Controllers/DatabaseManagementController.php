@@ -168,6 +168,17 @@ class DatabaseManagementController
         }
     }
 
+    public function deleteSchedule(array $user): void
+    {
+        if (!$this->requireSuperAdmin($user)) return;
+        try {
+            $this->service->deleteSchedule();
+            Response::success(null, 'Backup schedule removed');
+        } catch (Throwable $error) {
+            $this->serverError('Could not remove backup schedule', $error);
+        }
+    }
+
     private function requireSuperAdmin(array $user): bool
     {
         if (AccessControl::isSuperAdmin($user)) {
