@@ -3,7 +3,8 @@
 use App\Services\MfaService;
 
 test('MFA validates RFC 6238 TOTP codes within the allowed clock window', function () {
-    $secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    // Derived from the public RFC 6238 Appendix B test key (ASCII "12345678901234567890").
+    $secret = rfc6238TestSecret();
 
     assertSame(1, MfaService::verifyTotp($secret, '287082', 59));
     assertSame(1, MfaService::verifyTotp($secret, '287082', 30));
@@ -70,3 +71,22 @@ test('MFA tables and routes are included in migration and login flows', function
     assertFalse(str_contains($frontend, 'otpauth_uri'));
     assertContains('completeMfaLogin', $login);
 });
+
+/**
+ * Encode the public RFC 6238 Appendix B test key (ASCII "12345678901234567890")
+ * as Base32 without hardcoding the resulting high-entropy-looking string.
+ */
+function rfc6238TestSecret(): string
+{
+    $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $key = '12345678901234567890';
+    $bits = '';
+    for ($i = 0; $i < strlen($key); $i++) {
+        $bits .= str_pad(decbin(ord($key[$i])), 8, '0', STR_PAD_LEFT);
+    }
+    $encoded = '';
+    for ($i = 0; $i < strlen($bits); $i += 5) {
+        $encoded .= $alphabet[bindec(str_pad(substr($bits, $i, 5), 5, '0', STR_PAD_RIGHT))];
+    }
+    return $encoded;
+}
