@@ -7,10 +7,10 @@
 
     <!-- Cover + Avatar -->
     <div class="profile-cover">
-      <div class="cover-gradient" style="background:linear-gradient(135deg,#b8941f,#d4af37)"></div>
+      <div class="cover-gradient"></div>
       <div class="profile-avatar-wrap">
         <div class="profile-avatar">
-          <img src="../../assets/img/Ghana-Coat-Of-Arms.jpg" alt="Profile Photo" id="profileImage">
+          <img src="../../assets/img/logo.png" alt="Profile Photo" id="profileImage">
           <button class="avatar-edit-btn" id="changePhotoBtn" title="Change photo">
             <i class="fas fa-camera"></i>
           </button>
@@ -95,6 +95,9 @@
       <button class="psnav-item" data-tab="activity">
         <i class="fas fa-history"></i> Activity Log
       </button>
+      <button class="psnav-item" data-tab="sessions">
+        <i class="fas fa-laptop"></i> Active Sessions
+      </button>
     </nav>
 
   </aside>
@@ -120,6 +123,9 @@
       </button>
       <button class="profile-tab" data-tab="activity">
         <i class="fas fa-history"></i> Activity
+      </button>
+      <button class="profile-tab" data-tab="sessions">
+        <i class="fas fa-laptop"></i> Sessions
       </button>
     </div>
 
@@ -321,7 +327,19 @@
         </div>
         <div class="pf-grid">
           <div class="pf-group pf-full">
-            <label>Email Notifications</label>
+            <div class="pf-notif-item">
+              <div class="pf-notif-icon" style="background:linear-gradient(135deg,#10b981,#059669)">
+                <i class="fas fa-envelope"></i>
+              </div>
+              <div class="pf-notif-info">
+                <strong>Email Notifications</strong>
+                <span>Receive email alerts for important events</span>
+              </div>
+              <label class="pf-toggle">
+                <input type="checkbox" data-preference="email_enabled" checked>
+                <span class="pf-slider"></span>
+              </label>
+            </div>
             <div class="pf-notif-list">
 
               <div class="pf-notif-item">
@@ -333,7 +351,7 @@
                   <span>Get notified when your child receives new grades or results</span>
                 </div>
                 <label class="pf-toggle">
-                  <input type="checkbox" id="pref-notify-grades">
+                  <input type="checkbox" id="pref-notify-grades" data-preference="grade_updates">
                   <span class="pf-slider"></span>
                 </label>
               </div>
@@ -347,7 +365,7 @@
                   <span>Receive alerts about your child&apos;s presence or absence</span>
                 </div>
                 <label class="pf-toggle">
-                  <input type="checkbox" id="pref-notify-attendance">
+                  <input type="checkbox" id="pref-notify-attendance" data-preference="attendance_reminders">
                   <span class="pf-slider"></span>
                 </label>
               </div>
@@ -361,7 +379,7 @@
                   <span>Stay informed about upcoming events, sports days &amp; meetings</span>
                 </div>
                 <label class="pf-toggle">
-                  <input type="checkbox" id="pref-notify-events">
+                  <input type="checkbox" id="pref-notify-events" data-preference="schedule_changes">
                   <span class="pf-slider"></span>
                 </label>
               </div>
@@ -375,7 +393,21 @@
                   <span>Receive important notices and news from the school</span>
                 </div>
                 <label class="pf-toggle">
-                  <input type="checkbox" id="pref-notify-announcements">
+                  <input type="checkbox" id="pref-notify-announcements" data-preference="announcements">
+                  <span class="pf-slider"></span>
+                </label>
+              </div>
+
+              <div class="pf-notif-item">
+                <div class="pf-notif-icon" style="background:linear-gradient(135deg,#64748b,#475569)">
+                  <i class="fas fa-desktop"></i>
+                </div>
+                <div class="pf-notif-info">
+                  <strong>Desktop Notifications</strong>
+                  <span>Show browser pop-up notifications while the portal is open</span>
+                </div>
+                <label class="pf-toggle">
+                  <input type="checkbox" data-preference="desktop_enabled">
                   <span class="pf-slider"></span>
                 </label>
               </div>
@@ -428,6 +460,25 @@
           <i class="fas fa-clipboard-list"></i>
           <span>No activity recorded yet.</span>
         </div>
+      </div>
+    </div>
+
+    <!-- ── Active Sessions ─────────────────────────── -->
+    <div class="profile-panel" id="sessions-tab">
+      <div class="panel-section">
+        <div class="panel-section-head">
+          <span class="section-icon" style="background:linear-gradient(135deg,#6366f1,#4f46e5)">
+            <i class="fas fa-laptop"></i>
+          </span>
+          <div>
+            <h3>Active Sessions</h3>
+            <p>Devices currently signed in to your account</p>
+          </div>
+        </div>
+        <div class="sessions-list"></div>
+        <button class="btn-revoke-all" type="button">
+          <i class="fas fa-sign-out-alt"></i> Sign Out All Other Sessions
+        </button>
       </div>
     </div>
 

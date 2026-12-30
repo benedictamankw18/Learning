@@ -265,13 +265,19 @@ class APIService {
             console.warn('Auth.getToken threw for upload', e);
         }
 
-        const response = await fetch(`${this.baseURL}${url}`, {
-            method: 'POST',
-            headers,
-            body: formData, // Don't set Content-Type for FormData
-        });
-
-        return await this.handleResponse(response);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+        try {
+            const response = await fetch(`${this.baseURL}${url}`, {
+                method: 'POST',
+                headers,
+                body: formData, // Don't set Content-Type for FormData
+                signal: controller.signal,
+            });
+            return await this.handleResponse(response);
+        } finally {
+            clearTimeout(timeoutId);
+        }
     }
 
     /**
@@ -298,7 +304,10 @@ class APIService {
             document.body.removeChild(link);
             window.URL.revokeObjectURL(downloadUrl);
         } catch (error) {
-            throw new Error('Failed to download file: ' + error.message);
+            const message = error instanceof TypeError && error.message === 'Failed to fetch'
+                ? 'The browser could not fetch the backup. Disable download-manager extensions such as IDM for localhost, then try again.'
+                : error.message;
+            throw new Error('Failed to download file: ' + message);
         }
     }
 }
@@ -315,6 +324,18 @@ const API = new APIService();
  */
 const AuthAPI = {
     login: (credentials) => API.post(API_ENDPOINTS.AUTH_LOGIN, credentials),
+    completeMfaLogin: (data) => API.post(API_ENDPOINTS.AUTH_MFA_LOGIN, data),
+    getMfaStatus: () => API.get(API_ENDPOINTS.AUTH_MFA_STATUS),
+    beginMfaSetup: (currentPassword) => API.post(API_ENDPOINTS.AUTH_MFA_SETUP, { current_password: currentPassword }),
+    confirmMfaSetup: (code) => API.post(API_ENDPOINTS.AUTH_MFA_CONFIRM, { code }),
+    regenerateMfaRecoveryCodes: (code) => API.post(API_ENDPOINTS.AUTH_MFA_RECOVERY_CODES, { code }),
+    disableMfa: (currentPassword, code) => API.post(
+        API_ENDPOINTS.AUTH_MFA_DISABLE,
+        { current_password: currentPassword, code }
+    ),
+    register: (data) => API.post(API_ENDPOINTS.AUTH_REGISTER, data),
+    verifyEmail: (token) => API.post(API_ENDPOINTS.AUTH_VERIFY_EMAIL, { token }),
+    resendEmailVerification: (email) => API.post(API_ENDPOINTS.AUTH_RESEND_EMAIL_VERIFICATION, { email }),
     logout: (refreshToken) => API.post(
         API_ENDPOINTS.AUTH_LOGOUT,
         refreshToken ? { refresh_token: refreshToken } : undefined
@@ -324,6 +345,10 @@ const AuthAPI = {
         refreshToken ? { refresh_token: refreshToken } : undefined
     ),
     me: () => API.get(API_ENDPOINTS.AUTH_ME),
+    changePassword: (data) => API.post(API_ENDPOINTS.AUTH_CHANGE_PASSWORD, data),
+    getSessions: () => API.get(API_ENDPOINTS.AUTH_SESSIONS),
+    revokeSession: (id) => API.delete(API_ENDPOINTS.AUTH_SESSION_BY_ID(id)),
+    revokeOtherSessions: () => API.post(API_ENDPOINTS.AUTH_SESSIONS_REVOKE_OTHERS),
 };
 
 /**
@@ -338,6 +363,7 @@ const UserAPI = {
     update: (id, data) => API.put(API_ENDPOINTS.USER_BY_ID(id), data),
     delete: (id) => API.delete(API_ENDPOINTS.USER_BY_ID(id)),
     resetPassword: (uuid, data) => API.post(API_ENDPOINTS.USER_RESET_PASSWORD(uuid), data),
+    verifyEmail: (uuid) => API.post(API_ENDPOINTS.USER_VERIFY_EMAIL(uuid), {}),
 };
 
 /**
@@ -377,6 +403,37 @@ const InstitutionAPI = {
 const SubscriptionAPI = {
     getAll: (params) => API.get('/api/subscriptions', params),
     getByInstitution: (institutionId, params = {}) => API.get('/api/subscriptions', { institution_id: institutionId, ...params }),
+    getById: (id) => API.get(`/api/subscriptions/${id}`),
+    getStatistics: () => API.get('/api/subscriptions/stats'),
+    getPlans: () => API.get('/api/subscriptions/plans'),
+    create: (data) => API.post('/api/subscriptions', data),
+    update: (id, data) => API.put(`/api/subscriptions/${id}`, data),
+    renew: (id, data) => API.post(`/api/subscriptions/${id}/renew`, data),
+    cancel: (id) => API.delete(`/api/subscriptions/${id}`),
+};
+
+const DatabaseManagementAPI = {
+    getStats: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/stats`),
+    getBackups: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups`),
+    createBackup: () => API.post(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups`, {}),
+    deleteBackup: (name) => API.delete(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}`),
+    restoreBackup: (name, confirmation) => API.post(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}/restore`,
+        { confirmation }
+    ),
+    restoreUpload: (formData) => API.upload(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/restore-upload`, formData),
+    maintenance: (operation, confirmation) => API.post(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/maintenance`,
+        { operation, confirmation }
+    ),
+    reset: (confirmation) => API.post(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/reset`, { confirmation }),
+    getSchedule: () => API.get(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`),
+    saveSchedule: (schedule) => API.put(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`, schedule),
+    deleteSchedule: () => API.delete(`${API_ENDPOINTS.DATABASE_MANAGEMENT}/schedule`),
+    downloadBackup: (name) => API.download(
+        `${API_ENDPOINTS.DATABASE_MANAGEMENT}/backups/${encodeURIComponent(name)}/download`,
+        name
+    ),
 };
 
 /**
@@ -405,6 +462,7 @@ const SuperAdminUserAPI = {
     bulk: (data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/bulk`, data),
     import: (data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/import`, data),
     assignRoles: (id, data) => API.post(`${API_ENDPOINTS.SUPERADMIN_USERS}/${id}/roles`, data),
+    verifyEmail: (uuid) => API.post(API_ENDPOINTS.SUPERADMIN_USER_VERIFY_EMAIL(uuid), {}),
 };
 
 /**
@@ -821,6 +879,8 @@ const ChatAPI = {
 const NotificationAPI = {
     getAll: (params) => API.get(API_ENDPOINTS.NOTIFICATIONS, params),
     getSummary: () => API.get(API_ENDPOINTS.NOTIFICATION_SUMMARY),
+    getPreferences: () => API.get(API_ENDPOINTS.NOTIFICATION_PREFERENCES),
+    updatePreferences: (data) => API.put(API_ENDPOINTS.NOTIFICATION_PREFERENCES, data),
     getById: (id) => API.get(API_ENDPOINTS.NOTIFICATION_BY_ID(id)),
     markAsRead: (id) => API.put(API_ENDPOINTS.NOTIFICATION_MARK_READ(id)),
     markAllAsRead: () => API.put(API_ENDPOINTS.NOTIFICATION_MARK_ALL_READ),

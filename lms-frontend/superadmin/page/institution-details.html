@@ -46,6 +46,12 @@
     font-weight: 600;
     color: #334155;
   }
+  .instd-subscription-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+  }
 
   .instd-card-body {
     padding: 1rem;
@@ -182,7 +188,12 @@
     </article>
 
     <article class="instd-card instd-subscription">
-      <header class="instd-card-header">Active Subscription</header>
+      <header class="instd-card-header instd-subscription-header">
+        <span>Subscription</span>
+        <button class="btn btn-outline btn-sm" id="instdManageSubscriptionBtn">
+          <i class="fas fa-edit"></i> Manage
+        </button>
+      </header>
       <div class="instd-card-body">
         <div class="instd-stat-grid" id="instdSubscription"></div>
       </div>
@@ -203,7 +214,7 @@
     </article>
 
     <article class="instd-card instd-payments">
-      <header class="instd-card-header">Payment History</header>
+      <header class="instd-card-header">Subscription Record</header>
       <div class="instd-card-body" id="instdPayments"></div>
     </article>
 

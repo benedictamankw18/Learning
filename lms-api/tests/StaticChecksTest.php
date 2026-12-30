@@ -317,3 +317,85 @@ test('Upload serving refuses path traversal and directory listing', function () 
     assertContains('Require all denied', $dockerfile, 'Script extensions under uploads/ must be denied');
     assertContains('X-Content-Type-Options "nosniff"', $dockerfile, 'Apache should send nosniff for uploads');
 });
+
+test('Profiles use institution branding and lesson plan calls route through the API', function () {
+    $frontendRoot = dirname(apiRoot()) . '/lms-frontend';
+    $bannerScript = (string) file_get_contents($frontendRoot . '/assets/js/institution-banner.js');
+    assertContains("querySelectorAll('.profile-cover .cover-gradient')", $bannerScript);
+    assertContains('const fallback = getFallbackBannerUrl();', $bannerScript);
+    assertContains('function applyToProfileAvatars(logoUrl)', $bannerScript);
+    assertContains("toFrontendAsset('/assets/img/logo.png')", $bannerScript);
+    assertContains("applyToProfileAvatars(settings.logo_url || '')", $bannerScript);
+    assertContains('function applyToHeaderAvatars(logoUrl)', $bannerScript);
+    assertContains("applyToHeaderAvatars(settings.logo_url || '')", $bannerScript);
+    assertContains("img.dataset.userPhoto === '1'", $bannerScript);
+    assertContains("event.detail?.page !== 'myprofile'", $bannerScript);
+    assertContains('function applyThemeColors(settings)', $bannerScript);
+    assertContains('function updateThemeColors(settings)', $bannerScript);
+    assertContains("'--primary-rgb'", $bannerScript);
+    assertContains('theme_primary_color: normalizeThemeColor', $bannerScript);
+
+    $settingsScript = (string) file_get_contents($frontendRoot . '/admin/js/institution-settings.js');
+    assertContains('window.InstitutionBanner.updateThemeColors(data)', $settingsScript);
+
+    foreach (['admin', 'teacher', 'student', 'parent'] as $role) {
+        $dashboard = (string) file_get_contents($frontendRoot . '/' . $role . '/dashboard.html');
+        assertContains('../assets/js/institution-banner.js', $dashboard, "{$role} dashboard must load the banner helper");
+        $profile = (string) file_get_contents($frontendRoot . '/' . $role . '/page/myprofile.html');
+        assertContains('../../assets/img/logo.png', $profile, "{$role} profile must use the default logo");
+        assertTrue(
+            !str_contains($profile, 'Ghana-Coat-Of-Arms.jpg'),
+            "{$role} profile must not use the coat of arms avatar"
+        );
+        $profileScript = (string) file_get_contents($frontendRoot . '/' . $role . '/js/myprofile.js');
+        assertContains('dataset.userPhoto', $profileScript, "{$role} profile must preserve user-uploaded photos");
+        $dashboardScript = (string) file_get_contents($frontendRoot . '/' . $role . '/' . $role . '.js');
+        assertContains('avatarImg.dataset.userPhoto', $dashboardScript, "{$role} dashboard must preserve user-uploaded avatars");
+    }
+
+    $lessonPlanScript = (string) file_get_contents($frontendRoot . '/teacher/js/lesson-plans.js');
+    assertContains("return '/api/teachers/'", $lessonPlanScript);
+    preg_match_all(
+        '/\bAPI\.(?:get|post|put|delete)\(\s*([\'"])(.*?)\1/',
+        $lessonPlanScript,
+        $matches
+    );
+    assertTrue(count($matches[2]) > 0, 'Lesson plan API calls should be discoverable');
+    foreach ($matches[2] as $path) {
+        assertTrue(
+            str_starts_with($path, '/api/'),
+            'Lesson plan API request is missing the /api prefix: ' . $path
+        );
+    }
+});
+
+test('Credential cards use the shared API globals to load institution theme settings', function () {
+    $frontendRoot = dirname(apiRoot()) . '/lms-frontend';
+    $script = (string) file_get_contents($frontendRoot . '/admin/js/credential-cards.js');
+
+    assertContains("typeof API !== 'undefined' ? API : window.API", $script);
+    assertContains("typeof API_ENDPOINTS !== 'undefined' ? API_ENDPOINTS : window.API_ENDPOINTS", $script);
+    assertContains('Auth.getUser()', $script);
+    assertContains('user.institution_id, user.institution_uuid', $script);
+    assertContains('encodeURIComponent(uuid)', $script);
+    assertContains('await loadInstitutionSettings(true)', $script);
+    assertContains('style="--primary:${esc(primary)};--secondary:${esc(secondary)};"', $script);
+    assertContains('border: 1.2px solid var(--primary)', $script);
+});
+
+test('Admin Items Per Page preference drives admin list pagination', function () {
+    $frontendRoot = dirname(apiRoot()) . '/lms-frontend';
+    $dashboardScript = (string) file_get_contents($frontendRoot . '/admin/admin.js');
+    assertContains("const ADMIN_PROFILE_PREFS_KEY = 'lms_admin_prefs';", $dashboardScript);
+    assertContains('function getAdminItemsPerPage()', $dashboardScript);
+    assertContains('new Set([10, 25, 50, 100])', $dashboardScript);
+
+    foreach ([
+        'academic-years', 'grade-level', 'semesters', 'classes', 'programs', 'subjects',
+        'students', 'teachers', 'users', 'parents', 'attendance', 'timetable',
+    ] as $page) {
+        $scriptPath = $frontendRoot . '/admin/js/' . $page . '.js';
+        $script = (string) file_get_contents($scriptPath);
+        assertContains('getAdminItemsPerPage()', $script, "{$page} should use the saved admin page size");
+    }
+});

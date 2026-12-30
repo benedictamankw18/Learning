@@ -68,10 +68,10 @@
           <i class="fas fa-calendar-alt"></i>
           <span>School Calendar</span>
         </a>
-        <a href="#" class="nav-item" data-page="fees">
+        <!-- <a href="#" class="nav-item" data-page="fees">
           <i class="fas fa-dollar-sign"></i>
           <span>Fees</span>
-        </a>
+        </a> -->
         <a href="#" class="nav-item" data-page="notifications">
           <i class="fas fa-bell"></i>
           <span>Notifications</span>
@@ -183,9 +183,6 @@
               <a href="#myprofile" class="dropdown-item" data-page="myprofile">
                 <i class="fas fa-user"></i> My Profile
               </a>
-              <a href="#" class="dropdown-item">
-                <i class="fas fa-cog"></i> Settings
-              </a>
               <div class="dropdown-divider"></div>
               <a href="#" class="dropdown-item" id="userLogoutBtn">
                 <i class="fas fa-sign-out-alt"></i> Logout
@@ -199,6 +196,7 @@
       <main class="page-content" id="pageContent">
         <!-- Dashboard Page (Default) -->
         <div class="content-section active" id="dashboard-section">
+          <div data-institution-banner></div>
           <!-- Welcome Banner -->
           <div class="welcome-banner fade-in">
             <div class="welcome-content">
@@ -310,7 +308,7 @@
             <div class="card fade-in-up">
               <div class="card-header">
                 <h3><i class="fas fa-star"></i> Recent Grades</h3>
-                <a href="#" class="btn btn-sm btn-outline">View All</a>
+                <a href="#grades" class="btn btn-sm btn-outline">View All</a>
               </div>
               <div class="card-body p-0">
                 <div id="recentGrades">
@@ -438,12 +436,16 @@
     <script src="../assets/js/config.js"></script>
     <script src="../assets/js/api.js"></script>
     <script src="../assets/js/auth.js"></script>
+    <script src="../assets/js/institution-banner.js"></script>
     <script src="../assets/js/main.js"></script>
     <script src="../assets/js/components.js"></script>
+    <script src="../assets/js/activity-display.js"></script>
     <script src="parent.js"></script>
+    <script src="../assets/js/active-sessions.js"></script>
     <script src="./js/myprofile.js"></script>
     <script src="./js/my-children.js"></script>
     <script src="./js/attendance.js"></script>
+    <script src="./js/grades.js?v=20261227"></script>
     <script src="./js/performance.js"></script>
     <script src="./js/timetable.js"></script>
     <script src="./js/announcements.js?v=20260505"></script>

@@ -115,7 +115,7 @@
               callback(url, { title: file.name || '' });
             }
           }).catch(function (err) {
-            window.alert(err && err.message ? err.message : 'Upload failed.');
+            if (window.showAlertModal) { window.showAlertModal(err && err.message ? err.message : 'Upload failed.', 'Upload Failed'); }
           });
         };
         input.click();

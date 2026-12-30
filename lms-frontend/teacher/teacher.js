@@ -53,6 +53,7 @@ function initDashboard() {
                 if (userInitials) userInitials.style.display = 'none';
             };
             if (user.profile_photo) {
+                avatarImg.dataset.userPhoto = '1';
                 const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
                 const photoUrl = /^https?:\/\//i.test(user.profile_photo) ? user.profile_photo : (base + (user.profile_photo.startsWith('/') ? '' : '/') + user.profile_photo);
                 avatarImg.src = photoUrl;
@@ -875,11 +876,12 @@ function renderCourses(courses) {
     const icons  = ['fa-book','fa-atom','fa-calculator','fa-flask','fa-globe'];
 
     grid.innerHTML = courses.map((c, i) => {
-        const imgSrc = c.image || '../assets/img/ghana-education-service.png';
+        const fallbackBanner = (window.InstitutionBanner && (window.InstitutionBanner.resolvedBannerUrl || (typeof window.InstitutionBanner.getFallbackBannerUrl === 'function' && window.InstitutionBanner.getFallbackBannerUrl()))) || '../assets/img/ghana-education-service.png';
+        const imgSrc = c.image || fallbackBanner;
         return `
         <div class="course-card">
             <div class="course-header" style="background:#f8f9fa;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.subject_name || 'Course')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.src='../assets/img/ghana-education-service.png'">
+                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.subject_name || 'Course')}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src=(window.InstitutionBanner&&window.InstitutionBanner.getFallbackBannerUrl)?window.InstitutionBanner.getFallbackBannerUrl():'../assets/img/ghana-education-service.png'">
             </div>
             <div class="course-body">
                 <h4>${escapeHtml(c.subject_name || c.course_name || 'Course')}</h4>
@@ -889,7 +891,7 @@ function renderCourses(courses) {
                 </div>
             </div>
             <div class="course-footer">
-                <button class="btn btn-sm btn-outline">View Course</button>
+                <a class="btn btn-sm btn-outline" href="#my-classes?search=${encodeURIComponent(c.class_name || '')}">View Classes</a>
             </div>
         </div>`;
     }).join('');

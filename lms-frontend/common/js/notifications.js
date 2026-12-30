@@ -18,6 +18,104 @@
     loading: false,
   };
 
+  const DESKTOP_SEEN_KEY = 'lms_desktop_seen_notification_ids';
+  let desktopPrefLoaded = false;
+  let desktopEnabled = false;
+  let desktopTimer = null;
+
+  function getSeenDesktopIds() {
+    try {
+      const value = JSON.parse(localStorage.getItem(DESKTOP_SEEN_KEY) || '[]');
+      return new Set(Array.isArray(value) ? value.map(String) : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function saveSeenDesktopIds(ids) {
+    try {
+      localStorage.setItem(DESKTOP_SEEN_KEY, JSON.stringify(Array.from(ids).slice(-200)));
+    } catch (_) {}
+  }
+
+  function isSignedIn() {
+    return typeof Auth !== 'undefined' && typeof Auth.isAuthenticated === 'function' && Auth.isAuthenticated();
+  }
+
+  function stopDesktopPolling() {
+    if (desktopTimer) {
+      clearInterval(desktopTimer);
+      desktopTimer = null;
+    }
+  }
+
+  async function loadDesktopPreferences() {
+    if (!isSignedIn() || typeof NotificationAPI === 'undefined') return;
+    try {
+      const response = await NotificationAPI.getPreferences();
+      const prefs = response?.data || response || {};
+      desktopEnabled = prefs.desktop_enabled == 1 || prefs.desktop_enabled === true;
+      desktopPrefLoaded = true;
+    } catch (_) {
+      desktopPrefLoaded = true;
+    }
+  }
+
+  async function pollDesktopNotifications() {
+    if (!isSignedIn() || !desktopEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (typeof NotificationAPI === 'undefined') return;
+
+    try {
+      const response = await NotificationAPI.getAll({ page: 1, limit: 20 });
+      const data = response?.data || response || {};
+      const rows = Array.isArray(data.notifications) ? data.notifications : [];
+      const seen = getSeenDesktopIds();
+      const unread = rows.filter(item => item.is_read != 1 && item.is_read !== true);
+
+      if (!localStorage.getItem(DESKTOP_SEEN_KEY)) {
+        unread.forEach(item => seen.add(String(item.uuid || item.notification_id || item.id || '')));
+        saveSeenDesktopIds(seen);
+        return;
+      }
+
+      unread.forEach(item => {
+        const id = String(item.uuid || item.notification_id || item.id || '');
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        const desktop = new Notification(String(item.title || 'New LMS notification'), {
+          body: String(item.message || ''),
+          tag: id,
+        });
+        if (item.link) {
+          desktop.onclick = function () {
+            window.location.href = item.link;
+            desktop.close();
+          };
+        }
+      });
+      saveSeenDesktopIds(seen);
+    } catch (err) {
+      if (err?.status === 401) {
+        desktopEnabled = false;
+        stopDesktopPolling();
+      }
+    }
+  }
+
+  async function startDesktopPolling() {
+    if (!isSignedIn()) {
+      stopDesktopPolling();
+      return;
+    }
+    await loadDesktopPreferences();
+    if (!desktopPrefLoaded || !isSignedIn()) return;
+    stopDesktopPolling();
+    pollDesktopNotifications();
+    desktopTimer = setInterval(pollDesktopNotifications, POLL_MS);
+  }
+
+  startDesktopPolling();
+
   document.addEventListener('page:loaded', function (e) {
     if (e?.detail?.page === 'notifications') init();
   });
@@ -309,6 +407,12 @@
     if (!value) return '';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return String(value);
+    if (window.DateUtils && typeof window.DateUtils.formatDateTime === 'function') {
+      return window.DateUtils.formatDateTime(d);
+    }
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.formatDateTime === 'function') {
+      return window.InstitutionBanner.formatDateTime(d);
+    }
     return d.toLocaleString();
   }
 

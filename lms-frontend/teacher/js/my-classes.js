@@ -537,7 +537,18 @@
 
   document.addEventListener('page:loaded', (e) => {
     if (e.detail?.page === 'my-classes') {
+      const queryParams = new URLSearchParams(String(e.detail.queryParams || ''));
+      const searchInput = document.getElementById('tmcSearchInput');
+      const wasInitialized = document.getElementById('myClassesPageRoot')?.dataset.inited === '1';
+
+      if (searchInput && queryParams.has('search')) {
+        searchInput.value = queryParams.get('search') || '';
+      }
+
       initMyClassesPage();
+      if (wasInitialized && queryParams.has('search')) {
+        applyFilter();
+      }
     }
   });
 })();

@@ -15,6 +15,7 @@ class UserRepository
     {
         $this->db = Database::getInstance()->getConnection();
     }
+
     private function normalizeRoleName(string $roleName): string
     {
         return str_replace(['_', '-', ' '], '', strtolower(trim($roleName)));
@@ -409,12 +410,14 @@ class UserRepository
                 INSERT INTO users (
                     uuid, institution_id, username, email, password_hash, 
                     first_name, last_name, phone_number, address, date_of_birth,
-                    is_super_admin, is_active
+                    is_super_admin, is_active, is_email_verified,
+                    email_verification_token_hash, email_verification_expires_at
                 )
                 VALUES (
                     :uuid, :institution_id, :username, :email, :password,
                     :first_name, :last_name, :phone_number, :address, :dob,
-                    :is_super_admin, :is_active
+                    :is_super_admin, :is_active, :is_email_verified,
+                    :email_verification_token_hash, :email_verification_expires_at
                 )
             ");
 
@@ -430,7 +433,10 @@ class UserRepository
                 'address' => $data['address'] ?? null,
                 'dob' => $data['date_of_birth'] ?? null,
                 'is_super_admin' => $allowSuperAdmin ? ($data['is_super_admin'] ?? 0) : 0,
-                'is_active' => $data['is_active'] ?? 1
+                'is_active' => $data['is_active'] ?? 1,
+                'is_email_verified' => $data['is_email_verified'] ?? 1,
+                'email_verification_token_hash' => $data['email_verification_token_hash'] ?? null,
+                'email_verification_expires_at' => $data['email_verification_expires_at'] ?? null,
             ]);
 
             return (int) $this->db->lastInsertId();
@@ -822,6 +828,69 @@ class UserRepository
             ]);
         } catch (\PDOException $e) {
             error_log("Password Update Error: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function markEmailVerified(int $id): bool
+    {
+        try {
+            $stmt = $this->db->prepare("
+                UPDATE users
+                SET is_email_verified = 1,
+                    email_verification_token_hash = NULL,
+                    email_verification_expires_at = NULL
+                WHERE user_id = :id
+            ");
+            return $stmt->execute(['id' => $id]);
+        } catch (\PDOException $e) {
+            error_log("Mark Email Verified Error: " . $e->getMessage());
+            return false;
+        }
+    }
+
+    public function completeAccountInvitation(int $userId, string $newPassword, string $token): bool
+    {
+        try {
+            $this->db->beginTransaction();
+
+            $stmt = $this->db->prepare("
+                UPDATE password_reset_tokens
+                SET is_active = 0, used_at = NOW()
+                WHERE token = :token
+                    AND user_id = :user_id
+                    AND token_type = 'account_invitation'
+                    AND is_active = 1
+                    AND used_at IS NULL
+                    AND expiry_date > NOW()
+            ");
+            $stmt->execute(['token' => $token, 'user_id' => $userId]);
+            if ($stmt->rowCount() !== 1) {
+                $this->db->rollBack();
+                return false;
+            }
+
+            $stmt = $this->db->prepare("
+                UPDATE users
+                SET password_hash = :password,
+                    is_active = 1,
+                    is_email_verified = 1,
+                    email_verification_token_hash = NULL,
+                    email_verification_expires_at = NULL
+                WHERE user_id = :user_id
+            ");
+            $stmt->execute([
+                'password' => password_hash($newPassword, PASSWORD_BCRYPT),
+                'user_id' => $userId,
+            ]);
+
+            $this->db->commit();
+            return true;
+        } catch (\PDOException $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log("Complete Account Invitation Error: " . $e->getMessage());
             return false;
         }
     }
@@ -1669,8 +1738,17 @@ class UserRepository
      * @param int $expiryMinutes Token expiration time in minutes (default: 60)
      * @return string|null The generated token or null on failure
      */
-    public function createPasswordResetToken(int $userId, int $expiryMinutes = 60): ?string
+    public function createPasswordResetToken(
+        int $userId,
+        int $expiryMinutes = 60,
+        string $tokenType = 'password_reset'
+    ): ?string
     {
+        if (!in_array($tokenType, ['password_reset', 'account_invitation'], true)) {
+            error_log('Create Password Reset Token Error: Invalid token type');
+            return null;
+        }
+
         try {
             // Deactivate any existing active tokens for this user
             $stmt = $this->db->prepare("
@@ -1688,12 +1766,13 @@ class UserRepository
 
             // Insert new token
             $stmt = $this->db->prepare("
-                INSERT INTO password_reset_tokens (user_id, token, expiry_date, is_active, ip_address, user_agent)
-                VALUES (:user_id, :token, :expiry_date, 1, :ip_address, :user_agent)
+                INSERT INTO password_reset_tokens (user_id, token_type, token, expiry_date, is_active, ip_address, user_agent)
+                VALUES (:user_id, :token_type, :token, :expiry_date, 1, :ip_address, :user_agent)
             ");
 
             $result = $stmt->execute([
                 'user_id' => $userId,
+                'token_type' => $tokenType,
                 'token' => $token,
                 'expiry_date' => $expiryDate,
                 'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '',

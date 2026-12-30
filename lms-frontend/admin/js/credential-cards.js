@@ -40,6 +40,11 @@
   }
 
   function getStoredUser() {
+    if (typeof Auth !== 'undefined' && Auth && typeof Auth.getUser === 'function') {
+      const authenticatedUser = Auth.getUser();
+      if (authenticatedUser && typeof authenticatedUser === 'object') return authenticatedUser;
+    }
+
     const auth = getAuth();
     const fromAuth = auth?.user;
     if (fromAuth && typeof fromAuth === 'object') return fromAuth;
@@ -70,21 +75,33 @@
     const auth = getAuth();
     const user = getStoredUser();
     const session = auth?.session || {};
+    const roles = Array.isArray(user.roles) ? user.roles : [];
+    const isSuperAdmin = !!(
+      user.is_super_admin ||
+      roles.includes('super_admin') ||
+      user.role === 'super_admin' ||
+      String(user.role_name || '').toLowerCase() === 'super_admin'
+    );
 
     const candidates = [
-      user.institution_uuid, user.institutionUUID, user.institution_id,
+      user.institution_id, user.institution_uuid, user.institutionUUID,
       session.institutionUUID, session.institution_uuid, session.institution_id,
       localStorage.getItem('institutionUUID'),
       localStorage.getItem('institution_uuid'),
       localStorage.getItem('institution_id'),
       localStorage.getItem('institutionId'),
-      localStorage.getItem('superadmin.institutions.selectedUuid'),
-      localStorage.getItem('superadmin.institutions.selectedInstitutionId'),
     ];
+
+    // Only super admins should fall back to the superadmin institution picker selection.
+    // Reusing it for institution admins can point at a different institution (404/forbidden).
+    if (isSuperAdmin) {
+      candidates.push(localStorage.getItem('superadmin.institutions.selectedUuid'));
+      candidates.push(localStorage.getItem('superadmin.institutions.selectedInstitutionId'));
+    }
 
     for (const c of candidates) {
       const v = String(c || '').trim();
-      if (v) return v;
+      if (v && v !== '0') return v;
     }
     return '';
   }
@@ -122,8 +139,8 @@
     return raw.startsWith('/') ? (base + raw) : (base + '/' + raw);
   }
 
-  async function loadInstitutionSettings() {
-    if (settingsCache) return settingsCache;
+  async function loadInstitutionSettings(force) {
+    if (!force && settingsCache) return settingsCache;
     if (settingsPromise) return settingsPromise;
 
     settingsPromise = (async () => {
@@ -144,14 +161,20 @@
       };
 
       const uuid = getInstitutionUUID();
-      if (!uuid || !window.API || !window.API_ENDPOINTS || !window.API_ENDPOINTS.INSTITUTIONS) {
-        console.warn('Credential cards: missing institution UUID/API; using defaults.', { uuid: uuid || null, hasApi: !!window.API, hasEndpoints: !!window.API_ENDPOINTS });
-        settingsCache = fallback;
+      const api = typeof API !== 'undefined' ? API : window.API;
+      const endpoints = typeof API_ENDPOINTS !== 'undefined' ? API_ENDPOINTS : window.API_ENDPOINTS;
+      const institutionsEndpoint = endpoints && endpoints.INSTITUTIONS;
+      if (!uuid || !api || typeof api.get !== 'function' || !institutionsEndpoint) {
+        console.warn('Credential cards: missing institution UUID/API; using defaults.', {
+          uuid: uuid || null,
+          hasApi: !!api && typeof api.get === 'function',
+          hasEndpoints: !!institutionsEndpoint
+        });
         return fallback;
       }
 
       try {
-        const res = await API.get(`${API_ENDPOINTS.INSTITUTIONS}/${uuid}/settings`);
+        const res = await api.get(`${institutionsEndpoint}/${encodeURIComponent(uuid)}/settings`);
         let payload = (res && (res.data ?? res.settings ?? res)) || {};
         // Response::success(['data' => settings]) => { success, data: { data: {...settings...} } }
         if (payload && typeof payload === 'object' && !Array.isArray(payload) &&
@@ -217,7 +240,7 @@
     const vision = trimText(settings.vision, 95);
     const mission = trimText(settings.mission, 95);
     const logoUrl = String(settings.logo_url || '').trim() || getDefaultLogoUrl();
-    const bannerUrl = String(settings.banner_url || '').trim() || getDefaultLogoUrl();
+    const bannerUrl = logoUrl;
 
     const fullName = typeof config.name === 'function'
       ? config.name(row)
@@ -236,10 +259,13 @@
       : '';
 
     const mottoHtml = motto ? `<div class="motto">${esc(motto)}</div>` : '';
-
+    const l = "";
+    const w = "";
+    const h = "";
     const identityRows = [];
-    if (vision) identityRows.push(`<div class="identity-row"><span class="identity-label">Vision:</span> <span class="identity-value">${esc(vision)}</span></div>`);
-    if (mission) identityRows.push(`<div class="identity-row"><span class="identity-label">Mission:</span> <span class="identity-value">${esc(mission)}</span></div>`);
+    if (vision) identityRows.push(`<div class="identity-row"><span class="identity-label"> <span class="identity-value">${esc(l)}</span></span></div>`);
+    if (mission) identityRows.push(`<div class="identity-row"><span class="identity-label"> <span class="identity-value">${esc(w)}</span></span></div>`);
+    if (motto) identityRows.push(`<div class="identity-row"><span class="identity-label"> <span class="identity-value">${esc(motto)}</span></span></div>`);
     const identityHtml = identityRows.length ? `<div class="identity">${identityRows.join('')}</div>` : '';
 
     return `
@@ -252,7 +278,7 @@
             <div class="card-type">${esc(config.subtitle || 'Credential Card')}</div>
           </div>
         </div>
-        ${mottoHtml}
+        <!-- ${mottoHtml} -->
         <div class="card-body">
           ${watermark}
           <div class="body-content">
@@ -271,11 +297,11 @@
     const rows = Array.isArray(config?.rows) ? config.rows : [];
     if (!rows.length) {
       if (window.showToast) window.showToast('No records available for credential cards.', 'warning');
-      else alert('No records available for credential cards.');
+      else if (window.showAlertModal) { window.showAlertModal('No records available for credential cards.', 'Notice'); }
       return;
     }
 
-    const settings = await loadInstitutionSettings();
+    const settings = await loadInstitutionSettings(true);
     const title = config.title || 'Credential Cards';
     const subtitle = config.subtitle || 'Credential Card';
     const generatedAt = new Date().toLocaleString();
@@ -299,7 +325,7 @@
     .meta h1 { margin: 0; font-size: 18px; color: ${esc(primary)}; }
     .meta p { margin: 4px 0 0; color: #5b6b7f; font-size: 12px; }
     .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3.5mm; padding: 10px 0 0; }
-    .card { border: 1.2px solid var(--primary); border-radius: 10px; min-height: 67mm; break-inside: avoid; page-break-inside: avoid; position: relative; overflow: hidden; background: #fff; padding: 0 0 9px; }
+    .card { border: 1.2px solid var(--primary); border-radius: 10px; min-height: 40mm; break-inside: avoid; page-break-inside: avoid; position: relative; overflow: hidden; background: #fff; padding: 0 0 9px; }
     .card-header { background: var(--primary); color: #fff; padding: 8px 10px 8px 14px; min-height: 18mm; display: flex; align-items: center; gap: 10px; position: relative; }
     .header-accent { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--secondary); }
     .logo { width: 16mm; height: 16mm; object-fit: contain; border-radius: 4px; background: rgba(255,255,255,.1); flex: 0 0 auto; }
@@ -316,9 +342,19 @@
     .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
     .field.full { grid-column: 1 / -1; }
     .value { font-size: 11px; color: #142B45; line-height: 1.25; word-break: break-word; min-height: 12px; }
-    .identity { padding: 0 10px; margin-top: 3px; }
-    .identity-row { font-size: 7.5px; line-height: 1.25; color: #4f6074; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .identity-label { font-weight: 700; color: var(--primary); }
+      .identity {
+          padding: 0 10px;
+          margin-top: auto;
+          bottom: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+      }
+    .identity-row { font-size: 7.5px; line-height: 1.25; color: #4f6074; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; align-items: center; justify-content: center; text-align: center;}
+    .identity-label { font-weight: 700; color: var(--primary); align-items: center; justify-content: center; text-align: center; display: inline-flex; gap: 2px; }
     .bottom-accent { position: absolute; left: 5mm; right: 5mm; bottom: 2mm; height: 1mm; background: var(--secondary); border-radius: 1mm; }
     @media print {
       .toolbar { display: none !important; }
@@ -343,7 +379,7 @@
     const win = window.open('', '_blank');
     if (!win) {
       if (window.showToast) window.showToast('Popup blocked. Allow popups to generate credential cards.', 'warning');
-      else alert('Popup blocked. Allow popups to generate credential cards.');
+      else if (window.showAlertModal) { window.showAlertModal('Popup blocked. Allow popups to generate credential cards.', 'Popup Blocked'); }
       return;
     }
     win.document.open();

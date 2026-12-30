@@ -627,6 +627,36 @@ class InstitutionController
             return;
         }
 
+        if (array_key_exists('date_format', $data)) {
+            $dateMap = [
+                'Y-m-d' => 'YYYY-MM-DD',
+                'd/m/Y' => 'DD/MM/YYYY',
+                'm/d/Y' => 'MM/DD/YYYY',
+                'd-m-Y' => 'DD-MM-YYYY',
+            ];
+            $dateValue = trim((string) $data['date_format']);
+            $data['date_format'] = $dateMap[$dateValue] ?? $dateValue;
+            $allowedDateFormats = ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY'];
+            if (!in_array($data['date_format'], $allowedDateFormats, true)) {
+                Response::validationError(['date_format' => 'Invalid date format']);
+                return;
+            }
+        }
+
+        if (array_key_exists('time_format', $data)) {
+            $timeValue = trim((string) $data['time_format']);
+            if (in_array($timeValue, ['H:i:s', 'H:i', '24'], true)) {
+                $timeValue = '24';
+            } elseif (in_array($timeValue, ['h:i:s A', 'h:i A', 'g:i A', '12'], true)) {
+                $timeValue = '12';
+            }
+            $data['time_format'] = $timeValue;
+            if (!in_array($data['time_format'], ['12', '24'], true)) {
+                Response::validationError(['time_format' => 'Invalid time format']);
+                return;
+            }
+        }
+
         $validator = new Validator($data);
         $validator->max('school_name', 200)
             ->max('motto', 300)

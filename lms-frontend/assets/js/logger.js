@@ -155,7 +155,11 @@ class Logger {
         const logs = this.getLogs();
         
         if (logs.length === 0) {
-            alert('No logs to export');
+            if (typeof window.showAlertModal === 'function') {
+                window.showAlertModal('No logs to export', 'Notice');
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('No logs to export', 'warning');
+            }
             return;
         }
 

@@ -455,6 +455,20 @@ class QuizController
                         'link' => '/student/dashboard.html#quizzes',
                     ]);
 
+                    if (strtolower((string) ($quiz['show_results'] ?? '')) === 'instant') {
+                        $this->notificationRepo->create([
+                            'sender_id' => null,
+                            'institution_id' => $institutionId > 0 ? $institutionId : 1,
+                            'user_id' => (int) $studentUser,
+                            'target_role' => 'student',
+                            'course_id' => $courseId,
+                            'title' => 'Quiz Graded',
+                            'message' => "Your results for quiz '{$quizTitle}' are available.",
+                            'notification_type' => 'quiz_graded',
+                            'link' => '/student/dashboard.html#quizzes',
+                        ]);
+                    }
+
                     // Notify teacher
                     $teacherId = (int) ($course['teacher_id'] ?? 0);
                     if ($teacherId > 0) {

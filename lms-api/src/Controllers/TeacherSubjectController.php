@@ -26,12 +26,12 @@ class TeacherSubjectController
         $this->notificationRepo = new NotificationRepository();
     }
 
-    public function getTeacherSubjects(array $user, string $teacherId): void
+    public function getTeacherSubjects(array $user, string $uuid): void
     {
         // Accept both UUID string and numeric teacher_id
-        $teacher = is_numeric($teacherId)
-            ? $this->teacherRepo->findById((int)$teacherId)
-            : $this->teacherRepo->findByUuid($teacherId);
+        $teacher = is_numeric($uuid)
+            ? $this->teacherRepo->findById((int)$uuid)
+            : $this->teacherRepo->findByUuid($uuid);
 
         if (!$teacher) {
             Response::notFound('Teacher not found');
@@ -90,6 +90,126 @@ class TeacherSubjectController
         }
 
         Response::success($teacherSubject);
+    }
+
+    public function getMySubjectBanners(array $user): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        if (!$roleMiddleware->requireRole('teacher')) {
+            return;
+        }
+
+        $teacher = $this->teacherRepo->findByUserId((int) ($user['user_id'] ?? 0));
+        if (!$teacher) {
+            Response::notFound('Teacher profile not found');
+            return;
+        }
+
+        $institutionId = (int) ($teacher['institution_id'] ?? 0);
+        $rows = $this->teacherSubjectRepo->getBannersForTeacher($institutionId, (int) $teacher['teacher_id']);
+        $map = [];
+        foreach ($rows as $row) {
+            $sid = (int) ($row['subject_id'] ?? 0);
+            if ($sid > 0) {
+                $map[(string) $sid] = (string) ($row['banner_url'] ?? '');
+            }
+        }
+        Response::success(['banners' => $map]);
+    }
+
+    public function getInstitutionSubjectBanners(array $user): void
+    {
+        // Read-only, institution-scoped list for students/parents (and other roles).
+        $institutionId = (int) AccessControl::institutionId($user);
+        if ($institutionId <= 0) {
+            Response::success(['banners' => []]);
+            return;
+        }
+
+        $rows = $this->teacherSubjectRepo->getBannersForInstitution($institutionId);
+        $banners = [];
+        foreach ($rows as $row) {
+            $teacherId = (int) ($row['teacher_id'] ?? 0);
+            $subjectId = (int) ($row['subject_id'] ?? 0);
+            $bannerUrl = trim((string) ($row['banner_url'] ?? ''));
+            if ($teacherId > 0 && $subjectId > 0 && $bannerUrl !== '') {
+                $banners[] = [
+                    'teacher_id' => $teacherId,
+                    'subject_id' => $subjectId,
+                    'banner_url' => $bannerUrl,
+                ];
+            }
+        }
+        Response::success(['banners' => $banners]);
+    }
+
+    public function setMySubjectBanner(array $user): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        if (!$roleMiddleware->requireRole('teacher')) {
+            return;
+        }
+
+        $teacher = $this->teacherRepo->findByUserId((int) ($user['user_id'] ?? 0));
+        if (!$teacher) {
+            Response::notFound('Teacher profile not found');
+            return;
+        }
+
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
+        $validator = new Validator($data);
+        $validator->required(['subject_id', 'banner_url']);
+        if ($validator->fails()) {
+            Response::validationError($validator->getErrors());
+            return;
+        }
+
+        $subjectId = (int) $data['subject_id'];
+        $bannerUrl = trim((string) $data['banner_url']);
+        if ($subjectId <= 0 || $bannerUrl === '' || strlen($bannerUrl) > 500) {
+            Response::validationError(['banner_url' => ['Invalid subject or banner URL']]);
+            return;
+        }
+
+        $institutionId = (int) ($teacher['institution_id'] ?? 0);
+
+        // Ensure teacher teaches this subject in their institution (course or legacy assignment)
+        if (!$this->teacherSubjectRepo->canTeachSubject($institutionId, (int) $teacher['teacher_id'], $subjectId)) {
+            Response::forbidden('You are not assigned to this subject');
+            return;
+        }
+
+        $ok = $this->teacherSubjectRepo->upsertSubjectBanner($institutionId, (int) $teacher['teacher_id'], $subjectId, $bannerUrl);
+        if (!$ok) {
+            Response::error('Failed to save subject banner', 500);
+            return;
+        }
+
+        Response::success(['subject_id' => $subjectId, 'banner_url' => $bannerUrl], 'Subject banner updated');
+    }
+
+    public function deleteMySubjectBanner(array $user, string $subjectId): void
+    {
+        $roleMiddleware = new RoleMiddleware($user);
+        if (!$roleMiddleware->requireRole('teacher')) {
+            return;
+        }
+
+        $teacher = $this->teacherRepo->findByUserId((int) ($user['user_id'] ?? 0));
+        if (!$teacher) {
+            Response::notFound('Teacher profile not found');
+            return;
+        }
+
+        $sid = (int) $subjectId;
+        if ($sid <= 0) {
+            Response::validationError(['subject_id' => ['Invalid subject']]);
+            return;
+        }
+
+        $institutionId = (int) ($teacher['institution_id'] ?? 0);
+        $this->teacherSubjectRepo->deleteSubjectBanner($institutionId, (int) $teacher['teacher_id'], $sid);
+        Response::success(null, 'Subject banner removed');
     }
 
     public function create(array $user): void

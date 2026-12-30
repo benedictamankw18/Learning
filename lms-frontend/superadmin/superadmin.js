@@ -566,6 +566,7 @@ function getPageTitle(page) {
     const titles = {
         overview: 'System Overview',
         institutions: 'Institution Management',
+        subscriptions: 'Subscription Management',
         users: 'User Management',
         roles: 'Roles & Permissions',
         system: 'System Settings',

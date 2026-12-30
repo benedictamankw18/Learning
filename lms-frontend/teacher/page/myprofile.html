@@ -7,10 +7,10 @@
 
     <!-- Cover + Avatar -->
     <div class="profile-cover">
-      <div class="cover-gradient" style="background:linear-gradient(135deg,#1a5276,#2e86c1)"></div>
+      <div class="cover-gradient"></div>
       <div class="profile-avatar-wrap">
         <div class="profile-avatar">
-          <img src="../../assets/img/Ghana-Coat-Of-Arms.jpg" alt="Profile Photo" id="profileImage">
+          <img src="../../assets/img/logo.png" alt="Profile Photo" id="profileImage">
           <button class="avatar-edit-btn" id="changePhotoBtn" title="Change photo">
             <i class="fas fa-camera"></i>
           </button>
@@ -429,51 +429,51 @@
               <p>Receive email alerts for important events</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="email_enabled" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
           <div class="pref-item">
             <div class="pref-icon"><i class="fas fa-tasks"></i></div>
             <div class="pref-info">
-              <h4>Assignment Submissions</h4>
-              <p>Notify when students submit assignments</p>
+              <h4>Assignment Reminders</h4>
+              <p>Alert when assignments are due soon</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="assignment_submissions" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
           <div class="pref-item">
             <div class="pref-icon"><i class="fas fa-user-check"></i></div>
             <div class="pref-info">
-              <h4>Attendance Reminders</h4>
-              <p>Remind me to mark attendance before end of day</p>
+              <h4>Grade Published</h4>
+              <p>Notify when grades are released</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="grade_updates" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
           <div class="pref-item">
             <div class="pref-icon"><i class="fas fa-chart-bar"></i></div>
             <div class="pref-info">
-              <h4>Grade Updates</h4>
-              <p>Alert when grades are published or reviewed</p>
+              <h4>Upcoming Assessments</h4>
+              <p>Remind me of tests and exams</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="assessment_reminders" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
           <div class="pref-item">
             <div class="pref-icon"><i class="fas fa-calendar-alt"></i></div>
             <div class="pref-info">
-              <h4>Schedule Changes</h4>
-              <p>Alert on timetable or class changes</p>
+              <h4>Announcements</h4>
+              <p>School and class announcements</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="announcements" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -484,7 +484,7 @@
               <p>Show browser pop-up notifications</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox">
+              <input type="checkbox" data-preference="desktop_enabled">
               <span class="toggle-slider"></span>
             </label>
           </div>

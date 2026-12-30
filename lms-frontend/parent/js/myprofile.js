@@ -181,7 +181,10 @@
           if (url) {
                 await API.put(API_ENDPOINTS.USER_BY_ID(_user.uuid), { profile_photo: url });
                 const img = document.getElementById('profileImage');
-                if (img) img.src = resolveMediaUrl(url);
+                if (img) {
+                  img.dataset.userPhoto = '1';
+                  img.src = resolveMediaUrl(url);
+                }
                 // Update global Auth user and header avatar
                 try {
                   _user.profile_photo = url;
@@ -192,7 +195,12 @@
                   const headerInitials = document.getElementById('userInitials');
                   const headerAvatar = document.getElementById('userAvatar');
                   const photoUrl = resolveMediaUrl(url);
-                  if (headerImg) { headerImg.src = photoUrl; headerImg.style.display = 'block'; }
+                  if (headerImg) {
+                    headerImg.dataset.userPhoto = '1';
+                    headerImg.style.objectFit = 'cover';
+                    headerImg.src = photoUrl;
+                    headerImg.style.display = 'block';
+                  }
                   if (headerInitials) headerInitials.style.display = 'none';
                   if (headerAvatar && headerAvatar.style) headerAvatar.style.background = 'transparent';
                 } catch (_) {}
@@ -272,6 +280,7 @@
     const img = document.getElementById('profileImage');
     if (img && u.profile_photo) {
       try {
+        img.dataset.userPhoto = '1';
         img.src = resolveMediaUrl(u.profile_photo);
       } catch (_) {}
     }
@@ -451,30 +460,47 @@
   }
 
   // ── Preferences ──────────────────────────────────────────────────────────────
-  function loadPreferences() {
+  async function loadPreferences() {
     try {
       const prefs = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-      const cb = id => { const el = document.getElementById(id); if (el) el.checked = !!prefs[id]; };
-      cb('pref-notify-grades');
-      cb('pref-notify-attendance');
-      cb('pref-notify-events');
-      cb('pref-notify-announcements');
       if (prefs['pref-language']) setVal('pref-language', prefs['pref-language']);
       if (prefs['pref-timezone']) setVal('pref-timezone', prefs['pref-timezone']);
+      if (typeof NotificationAPI !== 'undefined') {
+        const response = await NotificationAPI.getPreferences();
+        const server = response?.data || response || {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          const key = input.dataset.preference;
+          input.checked = server[key] == 1 || server[key] === true;
+        });
+      }
     } catch (_) {}
   }
 
-  function savePreferences() {
+  async function savePreferences() {
     try {
       const prefs = {
-        'pref-notify-grades':        document.getElementById('pref-notify-grades')?.checked        ?? false,
-        'pref-notify-attendance':    document.getElementById('pref-notify-attendance')?.checked    ?? false,
-        'pref-notify-events':        document.getElementById('pref-notify-events')?.checked        ?? false,
-        'pref-notify-announcements': document.getElementById('pref-notify-announcements')?.checked ?? false,
         'pref-language':             val('pref-language'),
         'pref-timezone':             val('pref-timezone'),
       };
       localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+      const desktop = document.querySelector('[data-preference="desktop_enabled"]');
+      if (desktop?.checked) {
+        let permission = 'Notification' in window ? Notification.permission : 'unsupported';
+        if (permission === 'default') {
+          try { permission = await Notification.requestPermission(); } catch (_) { permission = 'denied'; }
+        }
+        if (permission !== 'granted') {
+          desktop.checked = false;
+          showToast('Desktop notifications require browser permission.', 'warning');
+        }
+      }
+      if (typeof NotificationAPI !== 'undefined') {
+        const payload = {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          payload[input.dataset.preference] = input.checked;
+        });
+        await NotificationAPI.updatePreferences(payload);
+      }
       showToast('Preferences saved.');
     } catch (_) {
       showToast('Failed to save preferences.', 'error');
@@ -507,29 +533,60 @@
 
     const severityColors = { warning: '#f59e0b', critical: '#ef4444', info: '#9ca3af' };
 
+    let parentItems = [];
+    let parentActivityError = null;
+    let userItems = [];
+    let userActivityError = null;
+
     try {
-      const res   = await ParentActivityAPI.getByPerformer(_user.user_id, { limit: 50 });
-      const items = Array.isArray(res.data) ? res.data : [];
+      const res = await ParentActivityAPI.getByPerformer(_user.user_id, { limit: 50 });
+      parentItems = Array.isArray(res.data) ? res.data : [];
+    } catch (err) {
+      parentActivityError = err;
+    }
 
-      if (loading) loading.style.display = 'none';
-
-      if (!items.length) {
-        if (empty) empty.style.display = '';
-        return;
+    if (_user && _user.uuid) {
+      try {
+        const res = await API.get(API_ENDPOINTS.USER_ACTIVITY(_user.uuid));
+        const rows = Array.isArray(res.data) ? res.data : [];
+        userItems = rows.map(normalizeUserActivity);
+      } catch (err) {
+        userActivityError = err;
       }
+    } else {
+      userActivityError = new Error('Current user identifier is unavailable.');
+    }
 
-      list.style.display = '';
-      list.innerHTML = items.map(a => {
-        const type   = a.activity_type || 'api_access';
-        const meta   = activityIcons[type] || activityIcons.api_access;
-        const desc   = a.description || capitalize(type.replace(/_/g, ' '));
-        const entity = a.entity_type
-          ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(capitalize(a.entity_type.replace(/_/g,' ')))}${a.entity_id ? ` #${esc(String(a.entity_id))}` : ''}</div>`
-          : '';
-        const sev    = a.severity && a.severity !== 'info'
-          ? `<span style="font-size:.7rem;font-weight:600;color:${severityColors[a.severity] || '#9ca3af'};margin-left:.5rem;text-transform:uppercase;">${esc(a.severity)}</span>`
-          : '';
-        return `
+    if (loading) loading.style.display = 'none';
+
+    const items = parentItems.concat(userItems)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    if (!items.length) {
+      if (empty) {
+        empty.style.display = '';
+        const message = empty.querySelector('span');
+        if (message) {
+          message.textContent = parentActivityError || userActivityError
+            ? 'Unable to load activity. Please try again later.'
+            : 'No activity recorded yet.';
+        }
+      }
+      return;
+    }
+
+    list.style.display = '';
+    list.innerHTML = items.map(a => {
+      const type   = String(a.activity_type || 'api_access').toLowerCase();
+      const meta   = activityIcons[type] || activityIcons.api_access;
+      const desc   = a.description || capitalize(type.replace(/_/g, ' '));
+      const entity = a.entity_type
+        ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(capitalize(a.entity_type.replace(/_/g,' ')))}${a.entity_id ? ` #${esc(String(a.entity_id))}` : ''}</div>`
+        : (a.ip_address ? `<div style="font-size:.78rem;color:#9ca3af;">${esc(a.ip_address)}</div>` : '');
+      const sev    = a.severity && a.severity !== 'info'
+        ? `<span style="font-size:.7rem;font-weight:600;color:${severityColors[a.severity] || '#9ca3af'};margin-left:.5rem;text-transform:uppercase;">${esc(a.severity)}</span>`
+        : '';
+      return `
         <div style="display:flex;gap:1rem;padding:.875rem 1.25rem;border-bottom:1px solid #f3f4f6;align-items:flex-start;">
           <div style="width:34px;height:34px;border-radius:50%;background:${meta.color}22;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:.1rem;">
             <i class="fas ${meta.icon}" style="color:${meta.color};font-size:.8rem;"></i>
@@ -540,11 +597,16 @@
           </div>
           <span style="font-size:.75rem;color:#9ca3af;white-space:nowrap;">${fmtRelTime(a.created_at)}</span>
         </div>`;
-      }).join('');
-    } catch (err) {
-      if (loading) loading.style.display = 'none';
-      if (empty)  empty.style.display = '';
-    }
+    }).join('') + (
+      parentActivityError || userActivityError
+        ? '<p style="padding:.75rem 1.25rem;color:#b45309;font-size:.78rem;">Some activity could not be loaded.</p>'
+        : ''
+    );
+    if (empty) empty.style.display = 'none';
+  }
+
+  function normalizeUserActivity(item) {
+    return ActivityDisplay.normalizeUserActivity(item);
   }
 
   // ── Discard ──────────────────────────────────────────────────────────────────
@@ -579,6 +641,9 @@
     // Save preferences
     const prefsBtn = document.getElementById('savePrefsBtn');
     if (prefsBtn) prefsBtn.addEventListener('click', savePreferences);
+
+    // Active Sessions (API-backed)
+    if (window.LMSActiveSessions) window.LMSActiveSessions.init();
   }
 
   // Listen for the SPA page:loaded event dispatched by parent/dashboard.html

@@ -25,6 +25,7 @@
     previewToken: 0,
     previewFailTimer: null,
     completionSent: new Set(),
+    searchQuery: '',
   };
 
   function el(id) {
@@ -1056,7 +1057,12 @@
   async function init() {
     const root = el('studentCourseMaterialsPageRoot');
     if (!root) return;
-    if (root.dataset.initialized === '1') return;
+    const searchInput = el('scmSearchInput');
+    if (searchInput) searchInput.value = S.searchQuery;
+    if (root.dataset.initialized === '1') {
+      applyFilters();
+      return;
+    }
 
     if (typeof Auth !== 'undefined' && typeof Auth.requireAuth === 'function') {
       if (!Auth.requireAuth([USER_ROLES.STUDENT])) return;
@@ -1106,6 +1112,8 @@
   document.addEventListener('DOMContentLoaded', init);
   document.addEventListener('page:loaded', function (event) {
     if (event.detail && event.detail.page === 'course-materials') {
+      const params = new URLSearchParams(event.detail.query || '');
+      S.searchQuery = params.get('search') || '';
       init();
     }
   });

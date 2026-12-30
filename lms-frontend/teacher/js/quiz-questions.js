@@ -507,7 +507,10 @@
   }
 
   async function deleteQuestion(questionId, button) {
-    if (!window.confirm("Delete this question?")) {
+    const ok = window.showConfirmModal
+      ? await window.showConfirmModal({ title: 'Delete Question', message: 'Delete this question?' })
+      : false;
+    if (!ok) {
       return;
     }
 

@@ -314,7 +314,19 @@
             const norm = normalizeInstitutionPayload(payload);
             if (!norm.valid) { showToast('Please fix: ' + norm.errors.join('; '), 'error'); return; }
             payload = norm.payload;
-            try { await InstitutionAPI.create(payload); showToast('Institution created', 'success'); SuperadminActivityAPI.log({ activity_type: 'institution_created', description: `Created institution: ${payload.institution_name}`, entity_type: 'institution', severity: 'info' }).catch(() => {}); loadInstitutions(); } catch (err) { console.error(err); showToast(err?.message || 'Failed to create institution', 'error'); }
+            try {
+                const response = await InstitutionAPI.create(payload);
+                const created = response.data || {};
+                showToast('Institution created', 'success');
+                SuperadminActivityAPI.log({
+                    activity_type: 'institution_created',
+                    description: `Created institution: ${payload.institution_name}`,
+                    entity_type: 'institution',
+                    entity_id: created.institution_id,
+                    severity: 'info',
+                }).catch((error) => console.error('Failed to log institution creation:', error));
+                loadInstitutions();
+            } catch (err) { console.error(err); showToast(err?.message || 'Failed to create institution', 'error'); }
         });
     }
 

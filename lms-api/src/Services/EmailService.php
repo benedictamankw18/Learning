@@ -5,18 +5,59 @@ namespace App\Services;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 use PHPMailer\PHPMailer\SMTP;
+use App\Repositories\SystemSettingsRepository;
 
 class EmailService
 {
     private PHPMailer $mailer;
     private bool $enabled;
+    private string $driver = 'smtp';
+    private string $resendApiKey = '';
+    private string $fromAddress = 'noreply@lms.com';
+    private string $fromName = 'LMS System';
 
     public function __construct()
     {
         $this->mailer = new PHPMailer(true);
-        $mailHost = $_ENV['MAIL_HOST'] ?? '';
-        $mailUser = $_ENV['MAIL_USERNAME'] ?? '';
-        $mailPass = $_ENV['MAIL_PASSWORD'] ?? '';
+        try {
+            $settings = (new SystemSettingsRepository())->getSettings();
+        } catch (\Throwable $e) {
+            error_log('Unable to load stored email settings; using environment configuration: ' . $e->getMessage());
+            $settings = [];
+        }
+        $mailHost = trim((string) ($settings['smtp_host'] ?? ''));
+        if ($mailHost === '') {
+            $mailHost = (string) ($_ENV['MAIL_HOST'] ?? '');
+        }
+        $mailUser = (string) ($_ENV['MAIL_USERNAME'] ?? '');
+        $mailPass = (string) ($_ENV['MAIL_PASSWORD'] ?? '');
+        $mailPort = (int) ($settings['smtp_port'] ?? 0);
+        if ($mailPort < 1 || $mailPort > 65535) {
+            $mailPort = (int) ($_ENV['MAIL_PORT'] ?? 0);
+        }
+        $mailEncryption = strtolower((string) ($_ENV['MAIL_ENCRYPTION'] ?? ''));
+        $fromAddress = trim((string) ($settings['from_address'] ?? ''));
+        if (filter_var($fromAddress, FILTER_VALIDATE_EMAIL) === false) {
+            $fromAddress = (string) ($_ENV['MAIL_FROM_ADDRESS'] ?? '');
+        }
+        $fromName = (string) ($_ENV['MAIL_FROM_NAME'] ?? 'LMS System');
+
+        // Optional HTTPS API driver (works when hosting blocks outbound SMTP ports).
+        $this->driver = strtolower(trim((string) ($_ENV['MAIL_DRIVER'] ?? '')));
+        if ($this->driver === 'resend') {
+            // RESEND_API_KEY is preferred; fall back to MAIL_PASSWORD for existing Resend SMTP configs.
+            $apiKey = trim((string) ($_ENV['RESEND_API_KEY'] ?? $_ENV['MAIL_PASSWORD'] ?? ''));
+            $this->resendApiKey = $apiKey;
+            $this->fromAddress = filter_var($fromAddress, FILTER_VALIDATE_EMAIL)
+                ? $fromAddress
+                : 'noreply@lms.com';
+            $this->fromName = trim($fromName);
+            $this->enabled = $apiKey !== '' && filter_var($fromAddress, FILTER_VALIDATE_EMAIL);
+            if (!$this->enabled) {
+                error_log('Resend email driver is disabled. Configure MAIL_DRIVER=resend, an API key, and a valid sender address in System Settings or the API environment.');
+            }
+            return;
+        }
 
         // Enable if Gmail credentials are set, or if a mail host is configured (for MailHog/local)
         $hasGmail = !empty($mailUser) && !empty($mailPass);
@@ -24,23 +65,26 @@ class EmailService
         $this->enabled = $hasGmail || $hasHost;
 
         if ($this->enabled) {
-            $this->configure();
+            $this->configure($mailHost, $mailUser, $mailPass, $mailPort, $mailEncryption, $fromAddress, $fromName);
         }
     }
 
     /**
      * Configure PHPMailer with environment settings
      */
-    private function configure(): void
+    private function configure(
+        string $mailHost,
+        string $mailUser,
+        string $mailPass,
+        int $mailPort,
+        string $mailEncryption,
+        string $fromAddress,
+        string $fromName
+    ): void
     {
         try {
             // Server settings
             $this->mailer->isSMTP();
-            $mailHost = $_ENV['MAIL_HOST'] ?? '';
-            $mailUser = $_ENV['MAIL_USERNAME'] ?? '';
-            $mailPass = $_ENV['MAIL_PASSWORD'] ?? '';
-            $mailPort = (int) ($_ENV['MAIL_PORT'] ?? 0);
-            $mailEncryption = strtolower($_ENV['MAIL_ENCRYPTION'] ?? '');
 
             // Prefer Gmail if credentials are provided
             if (!empty($mailUser) && !empty($mailPass)) {
@@ -65,17 +109,15 @@ class EmailService
                 $this->mailer->Host = $mailHost ?: 'mailhog';
                 $this->mailer->SMTPAuth = false;
                 $this->mailer->SMTPSecure = false;
-                if ($mailEncryption === 'tls') {
+                if ($mailEncryption === 'tls' || $mailPort === 587) {
                     $this->mailer->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-                } elseif ($mailEncryption === 'ssl') {
+                } elseif ($mailEncryption === 'ssl' || $mailPort === 465) {
                     $this->mailer->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
                 }
                 $this->mailer->Port = $mailPort ?: 1025;
             }
 
             // Default sender
-            $fromAddress = $_ENV['MAIL_FROM_ADDRESS'] ?? 'noreply@lms.com';
-            $fromName = $_ENV['MAIL_FROM_NAME'] ?? 'LMS System';
             if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
                 // Fallback to a safe default
                 if (!empty($mailUser) && filter_var($mailUser, FILTER_VALIDATE_EMAIL)) {
@@ -124,6 +166,10 @@ class EmailService
         if (!$this->enabled) {
             error_log("Email service is disabled. Configure MAIL_USERNAME and MAIL_PASSWORD for Gmail or set MAIL_HOST for MailHog in .env");
             return false;
+        }
+
+        if ($this->driver === 'resend') {
+            return $this->sendViaResend($to, $subject, $body, $toName, $altBody, $attachments);
         }
 
         try {
@@ -186,6 +232,39 @@ class EmailService
             . "If you didn't request this, please ignore this email.\n\n"
             . "If you don't see this email in your inbox, check your spam or junk folder.\n\n"
             . "Best regards,\nLMS Team";
+
+        return $this->send($to, $subject, $body, $name, $altBody);
+    }
+
+    public function sendAccountInvitationEmail(
+        string $to,
+        string $name,
+        string $username,
+        string $invitationToken,
+        string $invitedBy
+    ): bool {
+        $invitationLink = rtrim((string) ($_ENV['FRONTEND_URL'] ?? 'http://localhost:8080'), '/')
+            . '/auth/reset-password.html?token=' . urlencode($invitationToken) . '&invitation=1';
+        $safeName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+        $safeUsername = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
+        $safeInvitedBy = htmlspecialchars($invitedBy, ENT_QUOTES, 'UTF-8');
+        $subject = 'You are invited to join the LMS';
+        $body = "
+            <p>Hi <strong>{$safeName}</strong>,</p>
+            <p>{$safeInvitedBy} created an LMS account for you.</p>
+            <p><strong>Username:</strong> {$safeUsername}</p>
+            <p>Choose your password and activate your account using this link:</p>
+            <p><a href=\"{$invitationLink}\">Accept invitation</a></p>
+            <p>This link expires in 24 hours and can only be used once.</p>
+            <p>If you were not expecting this invitation, you can ignore this email.</p>
+        ";
+        $altBody = "Hi {$name},\n\n"
+            . "{$invitedBy} created an LMS account for you.\n"
+            . "Username: {$username}\n\n"
+            . "Choose your password and activate your account using this link:\n"
+            . "{$invitationLink}\n\n"
+            . "This link expires in 24 hours and can only be used once.\n"
+            . "If you were not expecting this invitation, you can ignore this email.";
 
         return $this->send($to, $subject, $body, $name, $altBody);
     }
@@ -654,6 +733,10 @@ HTML;
             ];
         }
 
+        if ($this->driver === 'resend') {
+            return $this->testResendConnection();
+        }
+
         try {
             $this->mailer->smtpConnect();
             $this->mailer->smtpClose();
@@ -661,8 +744,8 @@ HTML;
             return [
                 'success' => true,
                 'message' => 'SMTP connection successful',
-                'host' => $_ENV['MAIL_HOST'],
-                'port' => $_ENV['MAIL_PORT']
+                'host' => $this->mailer->Host,
+                'port' => $this->mailer->Port
             ];
         } catch (Exception $e) {
             return [
@@ -670,5 +753,132 @@ HTML;
                 'message' => 'SMTP connection failed: ' . $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Send via Resend HTTPS API (avoids outbound SMTP port restrictions).
+     */
+    private function sendViaResend(
+        string $to,
+        string $subject,
+        string $body,
+        ?string $toName = null,
+        ?string $altBody = null,
+        array $attachments = []
+    ): bool {
+        $payload = [
+            'from' => $this->fromName !== ''
+                ? ($this->fromName . ' <' . $this->fromAddress . '>')
+                : $this->fromAddress,
+            'to' => [$to],
+            'subject' => $subject,
+            'html' => $body,
+        ];
+        if ($altBody) {
+            $payload['text'] = $altBody;
+        }
+        if ($attachments) {
+            $files = [];
+            foreach ($attachments as $attachment) {
+                if (!isset($attachment['path']) || !file_exists($attachment['path'])) {
+                    continue;
+                }
+                $content = file_get_contents($attachment['path']);
+                if ($content === false) {
+                    continue;
+                }
+                $files[] = [
+                    'filename' => $attachment['name'] ?? basename($attachment['path']),
+                    'content' => base64_encode($content),
+                ];
+            }
+            if ($files) {
+                $payload['attachments'] = $files;
+            }
+        }
+
+        $result = $this->resendRequest('POST', 'https://api.resend.com/emails', json_encode($payload));
+        if ($result['status'] >= 200 && $result['status'] < 300) {
+            error_log("Email sent successfully (Resend API) to: $to");
+            return true;
+        }
+        error_log('Resend API email send error (HTTP ' . $result['status'] . '): ' . $result['body']);
+        return false;
+    }
+
+    /**
+     * Verify Resend API key over HTTPS.
+     */
+    private function testResendConnection(): array
+    {
+        $result = $this->resendRequest('GET', 'https://api.resend.com/domains', null);
+        if ($result['status'] >= 200 && $result['status'] < 300) {
+            return [
+                'success' => true,
+                'message' => 'Resend API connection successful',
+                'host' => 'api.resend.com',
+                'port' => 443
+            ];
+        }
+        return [
+            'success' => false,
+            'message' => 'Resend API connection failed (HTTP ' . $result['status'] . '): ' . $result['body']
+        ];
+    }
+
+    /**
+     * Minimal HTTPS JSON request for Resend. Never logs the API key.
+     */
+    private function resendRequest(string $method, string $url, ?string $body): array
+    {
+        $headers = [
+            'Authorization: Bearer ' . $this->resendApiKey,
+            'Accept: application/json',
+        ];
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+        }
+
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_HTTPHEADER => $headers,
+                CURLOPT_POSTFIELDS => $body,
+                CURLOPT_TIMEOUT => 20,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+            $response = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $error = curl_error($ch);
+            curl_close($ch);
+            if ($response === false) {
+                return ['status' => 0, 'body' => 'cURL error: ' . $error];
+            }
+            return ['status' => $status, 'body' => substr((string) $response, 0, 1000)];
+        }
+
+        $context = stream_context_create([
+            'http' => [
+                'method' => $method,
+                'header' => implode("\r\n", $headers) . "\r\n",
+                'content' => $body,
+                'timeout' => 20,
+                'ignore_errors' => true,
+            ],
+            'ssl' => [
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+            ],
+        ]);
+        $response = @file_get_contents($url, false, $context);
+        $status = 0;
+        if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) {
+            $status = (int) $m[1];
+        }
+        return ['status' => $status, 'body' => substr($response === false ? 'Stream request failed' : $response, 0, 1000)];
     }
 }

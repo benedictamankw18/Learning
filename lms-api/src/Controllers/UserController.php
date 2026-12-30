@@ -22,7 +22,7 @@ class UserController
     ];
 
     private const SELF_EDITABLE_ROLE_FIELDS = [
-        'bio', 'alternative_email', 'department', 'qualification', 'specialization',
+        'bio', 'alternative_email', 'department', 'qualification', 'specialization', 'years_of_experience',
     ];
 
     private const ADMIN_EDITABLE_USER_FIELDS = [
@@ -55,48 +55,43 @@ class UserController
         return (string) ($user['username'] ?? 'User');
     }
 
-    private function sendUserCreatedNotification(array $recipient, array $performedBy): void
+    private function sendAccountInvitation(array $recipient, array $performedBy): bool
     {
         try {
             $email = trim((string) ($recipient['email'] ?? ''));
             if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                return;
+                error_log('Account invitation could not be sent: recipient email is invalid');
+                return false;
             }
 
             $emailService = new EmailService();
-            if (!$emailService->isEnabled()) {
-                return;
+            $token = $this->userRepo->createPasswordResetToken(
+                (int) $recipient['user_id'],
+                1440,
+                'account_invitation'
+            );
+            if ($token === null) {
+                error_log('Account invitation could not be sent: invitation token creation failed');
+                return false;
             }
 
             $recipientName = $this->getDisplayName($recipient);
             $actorName = $this->getDisplayName($performedBy);
             $username = (string) ($recipient['username'] ?? '');
-            $frontendUrl = rtrim((string) ($_ENV['FRONTEND_URL'] ?? 'http://localhost:8080'), '/');
-            $loginUrl = $frontendUrl . '/auth/login.html';
-
-            $subject = 'Your LMS account has been created';
-            $body = "
-                <p>Hi <strong>{$recipientName}</strong>,</p>
-                <p>Your LMS user account has been created successfully.</p>
-                <p><strong>Username:</strong> {$username}<br><strong>Email:</strong> {$email}</p>
-                <p>You can sign in here: <a href=\"{$loginUrl}\">{$loginUrl}</a></p>
-                <p>Created by: {$actorName}</p>
-                <p style=\"font-size: 13px; color: #666;\">Tip: If you don't see this email in your inbox, check your spam or junk folder.</p>
-                <p>Regards,<br>LMS Team</p>
-            ";
-
-            $altBody = "Hi {$recipientName},\n\n"
-                . "Your LMS user account has been created successfully.\n"
-                . "Username: {$username}\n"
-                . "Email: {$email}\n"
-                . "Sign in: {$loginUrl}\n"
-                . "Created by: {$actorName}\n\n"
-                . "If you don't see this email in your inbox, check your spam or junk folder.\n\n"
-                . "Regards,\nLMS Team";
-
-            $emailService->send($email, $subject, $body, $recipientName, $altBody);
+            $sent = $emailService->sendAccountInvitationEmail(
+                $email,
+                $recipientName,
+                $username,
+                $token,
+                $actorName
+            );
+            if (!$sent) {
+                error_log('Account invitation email could not be delivered for user ' . (int) $recipient['user_id']);
+            }
+            return $sent;
         } catch (\Throwable $e) {
-            error_log('User created email notification failed: ' . $e->getMessage());
+            error_log('Account invitation failed: ' . $e->getMessage());
+            return false;
         }
     }
 
@@ -354,6 +349,8 @@ class UserController
             $data['is_super_admin'] = 0;
         }
 
+        $data['is_active'] = 0;
+        $data['is_email_verified'] = 0;
         $userId = $this->userRepo->create($data, $actorIsSuperAdmin);
 
         if ($userId) {
@@ -372,7 +369,7 @@ class UserController
 
             $newUser = $this->userRepo->findById($userId);
             if (is_array($newUser)) {
-                $this->sendUserCreatedNotification($newUser, $user);
+                $newUser['invitation_sent'] = $this->sendAccountInvitation($newUser, $user);
                 $this->sendUserInAppNotification($newUser, $user, 'created');
             }
             Response::success($newUser, 201);
@@ -753,6 +750,7 @@ class UserController
 
         $created = 0;
         $errors = [];
+        $invitationFailures = [];
         // fixerMarker: 2026-12-15 csv-auto-credentials
         // Missing usernames, emails and passwords are generated from the
         // person's name and the institution's User Account Defaults.
@@ -909,7 +907,8 @@ class UserController
                 'password' => $password,
                 'institution_id' => $rowInstitutionId,
                 'is_super_admin' => 0,
-                'is_active' => isset($row['is_active']) ? (int) $row['is_active'] : 1,
+                'is_active' => 0,
+                'is_email_verified' => 0,
             ];
 
             // Skip duplicates before hitting DB unique constraints.
@@ -964,7 +963,12 @@ class UserController
 
             $createdUser = $this->userRepo->findById((int) $userId);
             if (is_array($createdUser)) {
-                $this->sendUserCreatedNotification($createdUser, $user);
+                if (!$this->sendAccountInvitation($createdUser, $user)) {
+                    $invitationFailures[] = [
+                        'row' => $rowIndex,
+                        'error' => 'Account created but invitation email could not be sent; account remains inactive.',
+                    ];
+                }
                 $this->sendUserInAppNotification($createdUser, $user, 'created');
             }
         }
@@ -977,6 +981,7 @@ class UserController
         Response::success([
             'created' => $created,
             'errors' => $errors,
+            'invitation_failures' => $invitationFailures,
             'skipped_rows' => array_values(array_filter($skipped_rows)),
             'generated_credentials' => $generatedCredentials,
         ]);
@@ -1097,6 +1102,56 @@ class UserController
         }
 
         Response::serverError('Failed to reset password');
+    }
+
+    public function verifyEmailByAdmin(array $user, string $uuid): void
+    {
+        $sanitizedUuid = UuidHelper::sanitize($uuid);
+        if (!$sanitizedUuid) {
+            Response::badRequest('Invalid UUID format');
+            return;
+        }
+
+        $actorIsSuperAdmin = AccessControl::isSuperAdmin($user);
+        if (!AccessControl::isAdmin($user) && !$actorIsSuperAdmin) {
+            Response::forbidden('Only admins can verify user email addresses');
+            return;
+        }
+
+        $targetUser = $this->userRepo->findByUuid($sanitizedUuid);
+        if (!$targetUser) {
+            Response::notFound('User not found');
+            return;
+        }
+
+        if (!$actorIsSuperAdmin && !AccessControl::canManageUser($user, $targetUser)) {
+            // 404 avoids confirming that a user exists in another institution.
+            // Super admins may manually verify self-registered users of any role.
+            Response::notFound('User not found');
+            return;
+        }
+
+        if (!empty($targetUser['is_email_verified'])) {
+            $targetUser = $this->userRepo->findByUuid($sanitizedUuid) ?: $targetUser;
+            Response::success(['message' => 'Email address is already verified', 'user' => $targetUser]);
+            return;
+        }
+
+        if (!$this->userRepo->markEmailVerified((int) $targetUser['user_id'])) {
+            Response::serverError('Failed to verify email address');
+            return;
+        }
+
+        $this->userRepo->logActivity((int) $user['user_id'], 'admin_email_verified', [
+            'target_user_uuid' => $sanitizedUuid,
+            'target_user_id' => (int) $targetUser['user_id'],
+        ]);
+
+        $updatedUser = $this->userRepo->findByUuid($sanitizedUuid);
+        Response::success([
+            'message' => 'Email address verified successfully',
+            'user' => $updatedUser,
+        ]);
     }
 
     public function getActivity(array $user, string $uuid): void

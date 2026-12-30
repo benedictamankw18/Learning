@@ -41,6 +41,24 @@
     object-fit: cover;
 }
 
+.current-banner {
+    width: min(320px, 100%);
+    aspect-ratio: 4 / 1;
+    border-radius: 8px;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+}
+
+.current-banner img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .btn-upload {
   padding: 0.75rem 1.25rem;
   background: var(--primary);
@@ -249,7 +267,7 @@
                             <label for="bannerUpload">Banner Image</label>
 
                             <div class="file-input-wrapper">
-                                <div class="current-logo">
+                                <div class="current-banner">
                                     <img src="./../../assets/img/Ghana-Coat-Of-Arms.jpg" id="bannerPreview" class="file-preview" alt="Banner Preview" />
                                 </div>
 
@@ -259,7 +277,7 @@
                                     Upload New Banner
                                 </button>
                             </div>
-                            <span class="form-hint">Recommended size: 512x512px, PNG or JPG, max 5MB</span>
+                            <span class="form-hint">Recommended size: 1200x300px, PNG or JPG, max 5MB</span>
                             <div class="help-text" id="bannerUrl" style="font-size: 11px; color: #999;" style="display:none;"></div>
                             <div class="error-message"></div>
                         </div>
@@ -342,7 +360,7 @@
                         </div>
                         <div class="form-group">
                             <label for="dateFormat">Date Format</label>
-                            <select id="dateFormat" name="date_format" required disabled>
+                            <select id="dateFormat" name="date_format" required>
                                 <option value="">-- Select Format --</option>
                                 <option value="DD/MM/YYYY">DD/MM/YYYY</option>
                                 <option value="MM/DD/YYYY">MM/DD/YYYY</option>
@@ -354,7 +372,7 @@
                         </div>
                         <div class="form-group">
                             <label for="timeFormat">Time Format</label>
-                            <select id="timeFormat" name="time_format" required disabled>
+                            <select id="timeFormat" name="time_format" required>
                                 <option value="">-- Select Format --</option>
                                 <option value="12">12-Hour (AM/PM)</option>
                                 <option value="24">24-Hour</option>
@@ -481,27 +499,27 @@
                     <div class="section-title">Feature Permissions</div>
 
                     <div class="form-group">
-                        <label>Allow Parent Self-Registration <span style="color: #fc031a;">(Coming Soon)</span></label>
+                        <label>Allow Parent Self-Registration</label>
                         <div class="toggle-switch">
-                            <input type="checkbox" id="allowParentRegistration" name="allow_parent_registration" class="toggle-checkbox" disabled/>
+                            <input type="checkbox" id="allowParentRegistration" name="allow_parent_registration" class="toggle-checkbox"/>
                             <span class="toggle-label">Parents can create accounts without admin invitation</span>
                         </div>
                         <div class="help-text" style="margin-top: 8px;">Enable or disable parent self-registration in the system</div>
                     </div>
 
                     <div class="form-group">
-                        <label>Allow Student Self-Enrollment <span style="color: #fc031a;">(Coming Soon)</span></label>
+                        <label>Allow Student Self-Enrollment</label>
                         <div class="toggle-switch">
-                            <input type="checkbox" id="allowStudentEnrollment" name="allow_student_self_enrollment" class="toggle-checkbox" disabled/>
+                            <input type="checkbox" id="allowStudentEnrollment" name="allow_student_self_enrollment" class="toggle-checkbox"/>
                             <span class="toggle-label">Students can enroll in classes without admin approval</span>
                         </div>
                         <div class="help-text" style="margin-top: 8px;">Enable or disable student self-enrollment in classes</div>
                     </div>
 
                     <div class="form-group">
-                        <label>Require Email Verification <span style="color: #fc031a;">(Coming Soon)</span></label>
+                        <label>Require Email Verification</label>
                         <div class="toggle-switch">
-                            <input type="checkbox" id="requireEmailVerification" name="require_email_verification" class="toggle-checkbox" disabled/>
+                            <input type="checkbox" id="requireEmailVerification" name="require_email_verification" class="toggle-checkbox"/>
                             <span class="toggle-label">Users must verify their email address before accessing the system</span>
                         </div>
                         <div class="help-text" style="margin-top: 8px;">Enforce email verification for new accounts</div>

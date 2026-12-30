@@ -8,6 +8,19 @@ let courseDistributionChart = null;
 let notificationPollTimer = null;
 
 const NOTIFICATION_POLL_MS = 30000;
+const ADMIN_PROFILE_PREFS_KEY = 'lms_admin_prefs';
+const VALID_ADMIN_PAGE_SIZES = new Set([10, 25, 50, 100]);
+
+function getAdminItemsPerPage() {
+    try {
+        const preferences = JSON.parse(localStorage.getItem(ADMIN_PROFILE_PREFS_KEY) || '{}') || {};
+        const pageSize = Number(preferences.per_page);
+        return VALID_ADMIN_PAGE_SIZES.has(pageSize) ? pageSize : 25;
+    } catch (error) {
+        console.error('Could not read admin display preferences:', error);
+        return 25;
+    }
+}
 
 /**
  * Initialize dashboard
@@ -54,6 +67,7 @@ function initDashboard() {
                 if (userInitials) userInitials.style.display = 'none';
             };
             if (user.profile_photo) {
+                avatarImg.dataset.userPhoto = '1';
                 const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
                 const photoUrl = /^https?:\/\//i.test(user.profile_photo) ? user.profile_photo : (base + (user.profile_photo.startsWith('/') ? '' : '/') + user.profile_photo);
                 avatarImg.src = photoUrl;

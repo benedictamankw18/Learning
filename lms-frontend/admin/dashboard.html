@@ -259,6 +259,19 @@
       <main class="page-content" id="pageContent">
         <!-- Overview Page (Default) -->
         <div class="content-section active" id="overview-section">
+          <!-- Welcome Banner (institution banner image applied by InstitutionBanner) -->
+          <div class="welcome-banner fade-in">
+            <div class="welcome-content">
+              <h2>Welcome, <span id="adminWelcomeName">Admin</span>!</h2>
+              <p>
+                You have <strong id="adminPendingBanner">0</strong> pending task(s) and
+                <strong id="adminStudentsBanner">0</strong> student(s) in your institution.
+              </p>
+            </div>
+            <div class="welcome-illustration">
+              <i class="fas fa-user-shield"></i>
+            </div>
+          </div>
           <!-- Statistics Cards -->
           <div class="stats-grid">
             <div class="stat-card fade-in stagger-1">
@@ -461,7 +474,7 @@
           <div class="card mt-2 fade-in-up">
             <div class="card-header">
               <h3>Recent Activity</h3>
-              <a href="#" class="btn btn-sm btn-outline">View All</a>
+              <a href="#myprofile?tab=activity" class="btn btn-sm btn-outline">View All</a>
             </div>
             <div class="card-body p-0">
               <div class="activity-list" id="activityList">
@@ -512,9 +525,11 @@
     <script src="../assets/js/config.js"></script>
     <script src="../assets/js/api.js"></script>
     <script src="../assets/js/auth.js"></script>
+    <script src="../assets/js/institution-banner.js"></script>
     <script src="admin.js"></script>
     <script src="../assets/js/main.js"></script>
     <script src="../assets/js/components.js"></script>
+    <script src="../assets/js/activity-display.js"></script>
     <script>
       // Dynamic section loader with hash routing (persists across refresh)
       (function () {
@@ -641,8 +656,11 @@
       })();
     </script>
 
+    <script src="../assets/js/active-sessions.js"></script>
     <script src="./js/settings.js"></script>
-    <script src="./js/myprofile.js"></script>
+    <script src="./js/myprofile.js?v=20261226-activity-tab"></script>
+    <script src="../assets/vendor/qrcode/qrcode.js"></script>
+    <script src="./js/mfa-settings.js"></script>
     <script src="./js/credential-cards.js"></script>
     <script src="./js/students.js"></script>
     <script src="./js/promote-students.js?v=20260429"></script>

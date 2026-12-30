@@ -24,6 +24,20 @@
                 window.location.hash = '#institutions';
             });
         }
+        const manageSubscriptionBtn = root.querySelector('#instdManageSubscriptionBtn');
+        if (manageSubscriptionBtn && !manageSubscriptionBtn.dataset.bound) {
+            manageSubscriptionBtn.dataset.bound = '1';
+            manageSubscriptionBtn.addEventListener('click', function () {
+                const current = getSelectedInstitution();
+                const institutionId = current.institutionId || manageSubscriptionBtn.dataset.institutionId;
+                if (!institutionId) {
+                    if (typeof showToast === 'function') showToast('Institution subscription could not be identified.', 'error');
+                    return;
+                }
+                try { localStorage.setItem('superadmin.subscriptions.institutionId', String(institutionId)); } catch (_) {}
+                window.location.hash = '#subscriptions';
+            });
+        }
 
         const selection = getSelectedInstitution();
         if (!selection.uuid) {
@@ -75,7 +89,21 @@
         const paymentsPromise = selection.institutionId
             ? SubscriptionAPI.getByInstitution(selection.institutionId, { limit: 8 }).catch(function () { return null; })
             : Promise.resolve(null);
-        const activityPromise = SuperadminActivityAPI.getRecent({ limit: 40 }).catch(function () { return null; });
+        const activityRequests = [
+            SuperadminActivityAPI.getAll({ entity_type: 'institution', limit: 100 }),
+        ];
+        if (selection.institutionId) {
+            activityRequests.push(SuperadminActivityAPI.getAll({
+                entity_type: 'institution',
+                entity_id: Number(selection.institutionId),
+                limit: 100,
+            }));
+        }
+        const activityPromise = Promise.all(activityRequests.map(function (request) {
+            return request
+                .then(function (response) { return { response: response, error: null }; })
+                .catch(function (error) { return { response: null, error: error }; });
+        }));
 
         const results = await Promise.all([
             profilePromise,
@@ -91,7 +119,7 @@
         const subRes = results[2];
         const usersRes = results[3];
         const paymentsRes = results[4];
-        const activityRes = results[5];
+        const activityResults = results[5];
 
         const profile = unwrap(profileRes) || {};
         const stats = unwrap(statsRes) || {};
@@ -111,20 +139,26 @@
             ? paymentsPayload.subscriptions
             : (Array.isArray(paymentsPayload.data) ? paymentsPayload.data : []);
 
-        const activityPayload = unwrap(activityRes) || {};
-        const activityList = Array.isArray(activityPayload.data)
-            ? activityPayload.data
-            : (Array.isArray(activityPayload.activities) ? activityPayload.activities : []);
+        const successfulActivityResults = activityResults.filter(function (result) {
+            return !result.error;
+        });
+        const activityError = activityResults.find(function (result) { return result.error; });
+        const activityList = uniqueActivities(successfulActivityResults.reduce(function (items, result) {
+            return items.concat(getActivityItems(result.response));
+        }, []));
 
         const filteredActivity = filterInstitutionActivity(activityList, selection, profile);
 
         setTitle(profile.institution_name || profile.name || selection.name || 'Institution Details');
         renderProfile(profile);
         renderStats(stats);
-        renderSubscription(subscription);
+        renderSubscription(subscription, profile, selection);
         renderAdmins(adminUsers);
         renderPayments(payments);
-        renderActivity(filteredActivity);
+        if (!successfulActivityResults.length || (!filteredActivity.length && activityError)) {
+            renderActivityError(activityError && activityError.error);
+        }
+        else renderActivity(filteredActivity);
     }
 
     function unwrap(res) {
@@ -184,14 +218,29 @@
         setInner('instdStats', html || '<div class="instd-muted">No statistics available.</div>');
     }
 
-    function renderSubscription(s) {
+    function renderSubscription(s, profile, selection) {
+        profile = profile || {};
+        const expiry = s.subscription_expires_at || profile.subscription_expires_at || null;
+        const plan = s.subscription_plan || profile.subscription_plan || s.plan_name || s.plan || 'None';
+        let status = s.status || s.subscription_status || s.institution_status || profile.status || 'no_subscription';
+        if ((!s.subscription_plan && !profile.subscription_plan) || !expiry) {
+            status = 'no_subscription';
+        } else if (expiry < new Date().toISOString().slice(0, 10)) {
+            status = 'expired';
+        } else if (status === 'active' && expiry <= new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)) {
+            status = 'expiring_soon';
+        }
+        const remainingDays = expiry ? Math.ceil((new Date(expiry + 'T00:00:00').getTime() - new Date(new Date().toDateString()).getTime()) / 86400000) : NaN;
+        const daysRemaining = typeof s.days_remaining !== 'undefined'
+            ? s.days_remaining
+            : (Number.isFinite(remainingDays) ? Math.max(0, remainingDays) : 'N/A');
         const items = [
-            ['Status', s.status || 'no_subscription'],
-            ['Plan', s.subscription_plan || s.plan_name || s.plan || 'None'],
-            ['Expires On', s.subscription_expires_at || s.end_date || s.expires_at || 'N/A'],
-            ['Days Remaining', typeof s.days_remaining !== 'undefined' ? s.days_remaining : 'N/A'],
-            ['Max Students', typeof s.max_students !== 'undefined' ? s.max_students : 'N/A'],
-            ['Max Teachers', typeof s.max_teachers !== 'undefined' ? s.max_teachers : 'N/A'],
+            ['Status', status.replace(/_/g, ' ')],
+            ['Plan', plan],
+            ['Expires On', expiry ? formatDate(expiry) : 'N/A'],
+            ['Days Remaining', daysRemaining],
+            ['Max Students', typeof s.max_students !== 'undefined' ? s.max_students : (profile.max_students ?? 'N/A')],
+            ['Max Teachers', typeof s.max_teachers !== 'undefined' ? s.max_teachers : (profile.max_teachers ?? 'N/A')],
         ];
 
         const html = items.map(function (item) {
@@ -199,6 +248,8 @@
         }).join('');
 
         setInner('instdSubscription', html || '<div class="instd-muted">No active subscription found.</div>');
+        const button = document.getElementById('instdManageSubscriptionBtn');
+        if (button) button.dataset.institutionId = String(selection.institutionId || profile.institution_id || '');
     }
 
     function renderAdmins(admins) {
@@ -230,7 +281,7 @@
 
     function renderPayments(items) {
         if (!items || !items.length) {
-            setInner('instdPayments', '<div class="instd-muted">No payment/subscription history found yet.</div>');
+            setInner('instdPayments', '<div class="instd-muted">No subscription record found.</div>');
             return;
         }
 
@@ -248,7 +299,6 @@
             '<thead><tr><th>Plan</th><th>Status</th><th>Expiry</th><th>Updated</th></tr></thead>' +
             '<tbody>' + rows + '</tbody>' +
             '</table>' +
-            '<p class="instd-muted" style="margin-top:0.5rem;">Payment endpoint is not yet available; this section currently reflects subscription history.</p>' +
             '</div>';
 
         setInner('instdPayments', html);
@@ -261,8 +311,8 @@
         }
 
         const rows = items.slice(0, 15).map(function (a) {
-            const actor = a.performed_by_name || a.user_name || a.actor_name || 'System';
-            const action = a.activity_type || a.action || 'activity';
+            const actor = a.performer_name || a.performed_by_name || a.user_name || a.actor_name || 'System';
+            const action = formatActivityAction(a.activity_type || a.action || 'activity');
             const details = a.description || a.message || '-';
             const at = a.created_at || a.timestamp || a.performed_at;
             return '<tr>' +
@@ -281,6 +331,48 @@
             '</div>';
 
         setInner('instdActivity', html);
+    }
+
+    function renderActivityError(error) {
+        const message = error && error.message ? error.message : 'Request failed.';
+        setInner('instdActivity', '<div class="instd-muted">Could not load institution activity: ' +
+            escapeHtml(message) + '</div>');
+    }
+
+    function getActivityItems(response) {
+        const payload = unwrap(response) || {};
+        if (Array.isArray(payload.activities)) return payload.activities;
+        return Array.isArray(payload.data) ? payload.data : [];
+    }
+
+    function uniqueActivities(items) {
+        const seen = new Set();
+        return items.filter(function (item) {
+            const key = item.activity_id || [
+                item.created_at,
+                item.activity_type,
+                item.entity_id,
+                item.description,
+            ].join('|');
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+    }
+
+    function formatActivityAction(value) {
+        const labels = {
+            institution_created: 'Institution created',
+            institution_updated: 'Institution updated',
+            institution_deleted: 'Institution deleted',
+            institution_status_updated: 'Institution status updated',
+            subscription_created: 'Subscription created',
+            subscription_updated: 'Subscription updated',
+            subscription_renewed: 'Subscription renewed',
+            subscription_cancelled: 'Subscription cancelled',
+        };
+        const action = String(value || 'activity').toLowerCase();
+        return labels[action] || action.replace(/_/g, ' ');
     }
 
     function filterInstitutionActivity(items, selection, profile) {

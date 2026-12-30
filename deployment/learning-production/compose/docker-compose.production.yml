@@ -47,6 +47,8 @@ services:
     container_name: learning-api
     restart: unless-stopped
     env_file: ./lms-api/.env.docker
+    environment:
+      LMS_DATABASE_BACKUP_DIR: /var/www/html/database-backups
 
     depends_on:
       db:
@@ -61,6 +63,7 @@ services:
       - ./lms-api/logs:/var/www/html/logs
       # Private LibreOffice preview cache. Not exposed under /uploads.
       - ./lms-api/material-preview-cache:/var/www/html/material-preview-cache
+      - database_backups:/var/www/html/database-backups
 
     mem_limit: 1024m
     cpus: 1.5
@@ -72,6 +75,31 @@ services:
         max-size: "10m"
         max-file: "3"
 
+    networks:
+      - learning-network
+
+  backup-scheduler:
+    build: ./lms-api
+    container_name: learning-backup-scheduler
+    restart: unless-stopped
+    user: www-data
+    command: ["sh", "-c", "while true; do php /var/www/html/scripts/database_backup_scheduler.php; sleep 60; done"]
+    env_file: ./lms-api/.env.docker
+    environment:
+      LMS_DATABASE_BACKUP_DIR: /var/www/html/database-backups
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - database_backups:/var/www/html/database-backups
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 50
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - learning-network
 
@@ -166,3 +194,4 @@ networks:
 
 volumes:
   db_data:
+  database_backups:

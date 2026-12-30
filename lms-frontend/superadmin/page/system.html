@@ -69,12 +69,12 @@
                     <div class="form-group">
                         <label for="smtp_host">SMTP Host *</label>
                         <input type="text" id="smtp_host" name="smtp_host" placeholder="smtp.example.com" required>
-                        <small class="form-text">Your SMTP server hostname</small>
+                        <small class="form-text">Your SMTP server hostname. Keep SMTP username and password in the API environment configuration.</small>
                     </div>
                     
                     <div class="form-group">
                         <label for="smtp_port">SMTP Port *</label>
-                        <input type="number" id="smtp_port" name="smtp_port" placeholder="587" required>
+                        <input type="number" id="smtp_port" name="smtp_port" placeholder="587" min="1" max="65535" step="1" required>
                         <small class="form-text">Common ports: 587 (TLS), 465 (SSL), 25</small>
                     </div>
                     
@@ -82,6 +82,24 @@
                         <label for="from_address">From Email Address *</label>
                         <input type="email" id="from_address" name="from_address" placeholder="noreply@example.com" required>
                         <small class="form-text">Email address used for outgoing emails</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="enable_email_notifications">Email Notifications</label>
+                        <select id="enable_email_notifications" name="enable_email_notifications">
+                            <option value="1">Enabled</option>
+                            <option value="0">Disabled</option>
+                        </select>
+                        <small class="form-text">Send email alerts for LMS notifications when recipients have enabled email preferences.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="enable_sms_notifications">SMS Notifications</label>
+                        <select id="enable_sms_notifications" name="enable_sms_notifications">
+                            <option value="0" selected>Disabled</option>
+                            <option value="1">Enabled</option>
+                        </select>
+                        <small class="form-text">Requires AGOOSMS_API_KEY and an approved AGOOSMS_SENDER_ID in the API environment. Recipients must also opt in to SMS.</small>
                     </div>
                     
                     <div class="form-actions">

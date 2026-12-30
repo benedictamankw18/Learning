@@ -10,7 +10,7 @@
       <div class="cover-gradient"></div>
       <div class="profile-avatar-wrap">
         <div class="profile-avatar">
-          <img src="../../assets/img/Ghana-Coat-Of-Arms.jpg" alt="Profile Photo" id="profileImage">
+          <img src="../../assets/img/logo.png" alt="Profile Photo" id="profileImage">
           <button class="avatar-edit-btn" id="changePhotoBtn" title="Change photo">
             <i class="fas fa-camera"></i>
           </button>
@@ -74,7 +74,7 @@
       </li>
       <li>
         <i class="fas fa-shield-alt"></i>
-        <span>2FA Enabled</span>
+        <span id="mfaProfileStatus">Checking 2FA status...</span>
       </li>
     </ul>
 
@@ -338,7 +338,7 @@
         </div>
       </div>
 
-      <div class="panel-section">
+      <div class="panel-section mfa-section">
         <div class="panel-section-head">
           <span class="section-icon" style="background:linear-gradient(135deg,#10b981,#059669)">
             <i class="fas fa-mobile-alt"></i>
@@ -349,31 +349,73 @@
           </div>
         </div>
 
-        <div class="twofa-banner">
+        <div class="twofa-banner" id="mfaStatusBanner">
           <div class="twofa-banner-icon">
             <i class="fas fa-shield-alt"></i>
           </div>
           <div class="twofa-banner-text">
-            <strong>2FA is Active</strong>
-            <span>Your account is protected via authenticator app</span>
-            <span class="twofa-date">Enabled on: &mdash;</span>
+            <strong id="mfaStatusTitle">Loading security status...</strong>
+            <span id="mfaStatusMessage">Checking authenticator-app protection.</span>
+            <span class="twofa-date" id="mfaEnabledDate" hidden></span>
           </div>
-          <button class="btn-outline-danger btn-disable-2fa">Disable</button>
+          <button class="btn-outline-secondary" id="mfaEnableBtn" type="button" hidden>Set up authenticator</button>
+          <button class="btn-outline-danger" id="mfaDisableBtn" type="button" hidden>Disable</button>
         </div>
 
-        <div class="backup-codes-section">
-          <div class="bcs-header">
+        <div class="mfa-action-panel" id="mfaSetupPasswordPanel" hidden>
+          <p>Confirm your password before setting up an authenticator app.</p>
+          <label for="mfaSetupPassword">Current password</label>
+          <input type="password" id="mfaSetupPassword" class="pf-input" autocomplete="current-password">
+          <button class="btn-save-profile" id="mfaBeginSetupBtn" type="button">Continue</button>
+          <button class="btn-cancel" type="button" data-mfa-cancel="setup-password">Cancel</button>
+        </div>
+
+        <div class="mfa-action-panel" id="mfaEnrollmentPanel" hidden>
+          <p>Scan this QR code with your authenticator app, or choose "Enter setup key" and use the key below. This setup stays on this device.</p>
+          <img id="mfaQrCode" class="mfa-qr-code" alt="Authenticator setup QR code" hidden>
+          <p id="mfaQrError" class="mfa-qr-error" hidden>The QR code could not be displayed. Enter the setup key manually instead.</p>
+          <code class="mfa-secret" id="mfaSecret"></code>
+          <button class="btn-outline-secondary" id="mfaCopySecretBtn" type="button">Copy setup key</button>
+          <label for="mfaSetupCode">Enter the six-digit code from your app to enable 2FA</label>
+          <input type="text" id="mfaSetupCode" class="pf-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          <button class="btn-save-profile" id="mfaConfirmSetupBtn" type="button">Verify and enable</button>
+          <button class="btn-cancel" type="button" data-mfa-cancel="enrollment">Cancel</button>
+        </div>
+
+        <div class="backup-codes-section" id="mfaRecoverySection" hidden>
+          <div class="bcs-header" id="mfaRecoveryHeader">
             <div>
               <h4><i class="fas fa-list-ol"></i> Recovery Codes</h4>
-              <p>Use these if you lose access to your authenticator</p>
+              <p id="mfaRecoveryStatus">Use a recovery code if you lose access to your authenticator.</p>
             </div>
-            <button class="btn-outline-secondary btn-regenerate-codes">
+            <button class="btn-outline-secondary" id="mfaRegenerateBtn" type="button">
               <i class="fas fa-sync-alt"></i> Regenerate
             </button>
           </div>
-          <div class="backup-codes">
-            <span class="backup-codes-placeholder">No codes generated yet. Click Regenerate to create them.</span>
+          <div class="mfa-action-panel" id="mfaRecoveryCodePanel" hidden>
+            <label for="mfaRecoveryVerifyCode">Authenticator or unused recovery code</label>
+            <input type="text" id="mfaRecoveryVerifyCode" class="pf-input" autocomplete="one-time-code">
+            <button class="btn-save-profile" id="mfaRegenerateSubmitBtn" type="button">Verify and regenerate</button>
+            <button class="btn-cancel" type="button" data-mfa-cancel="recovery">Cancel</button>
           </div>
+          <div class="mfa-recovery-view" id="mfaRecoveryCodesView" hidden>
+            <p class="mfa-recovery-warning">Save these codes now. They are shown only once.</p>
+            <div id="mfaRecoveryCodeList"></div>
+            <div class="mfa-recovery-actions">
+              <button class="btn-outline-secondary" id="mfaCopyRecoveryCodesBtn" type="button">Copy recovery codes</button>
+              <button class="btn-outline-secondary" id="mfaHideRecoveryCodesBtn" type="button">Done</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mfa-action-panel" id="mfaDisablePanel" hidden>
+          <p>Confirm your password and an authenticator or unused recovery code to disable 2FA.</p>
+          <label for="mfaDisablePassword">Current password</label>
+          <input type="password" id="mfaDisablePassword" class="pf-input" autocomplete="current-password">
+          <label for="mfaDisableCode">Authenticator or recovery code</label>
+          <input type="text" id="mfaDisableCode" class="pf-input" autocomplete="one-time-code">
+          <button class="btn-outline-danger" id="mfaDisableSubmitBtn" type="button">Verify and disable</button>
+          <button class="btn-cancel" type="button" data-mfa-cancel="disable">Cancel</button>
         </div>
       </div>
 
@@ -428,7 +470,7 @@
               <p>Receive email alerts for important events</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="email_enabled" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -439,7 +481,7 @@
               <p>Get text messages for critical alerts</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="sms_enabled" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -450,7 +492,7 @@
               <p>Show browser pop-up notifications</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox">
+              <input type="checkbox" data-preference="desktop_enabled">
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -461,7 +503,7 @@
               <p>Notify me of low attendance rates</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="attendance_reminders" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -472,7 +514,7 @@
               <p>Alert when teachers publish grades</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="grade_updates" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -483,7 +525,7 @@
               <p>Notify about scheduled maintenance windows</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="system_maintenance" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -597,7 +639,7 @@
           </span>
           <div>
             <h3>Login History</h3>
-            <p>Recent sign-in attempts and locations</p>
+            <p>Recent sign-in attempts, devices, and IP addresses</p>
           </div>
         </div>
 
@@ -615,8 +657,7 @@
             <tbody>
               <tr>
                 <td colspan="5" class="table-empty">
-                  <i class="fas fa-history"></i>
-                  No login history available.
+                  Loading login history&hellip;
                 </td>
               </tr>
             </tbody>

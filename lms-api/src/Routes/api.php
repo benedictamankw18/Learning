@@ -4,10 +4,14 @@
 // fixerMarker: 2026-11-29 material-preview-libreoffice
 return [
     // Auth routes (Public)
-    // Public self-registration is intentionally disabled. Students are created
-    // by an administrator (or a future invite-based flow) so callers cannot
-    // choose their own role or super-admin flag.
+    // Public parent/student self-registration is enabled only when the target
+    // institution's feature setting allows the requested role.
     'POST /auth/login' => ['controller' => 'AuthController', 'method' => 'login', 'auth' => false],
+    'POST /auth/login/2fa' => ['controller' => 'AuthController', 'method' => 'completeMfaLogin', 'auth' => false],
+    'POST /auth/register/options' => ['controller' => 'AuthController', 'method' => 'registrationOptions', 'auth' => false],
+    'POST /auth/register' => ['controller' => 'AuthController', 'method' => 'register', 'auth' => false],
+    'POST /auth/verify-email' => ['controller' => 'AuthController', 'method' => 'verifyEmail', 'auth' => false],
+    'POST /auth/resend-email-verification' => ['controller' => 'AuthController', 'method' => 'resendEmailVerification', 'auth' => false],
     'POST /auth/refresh' => ['controller' => 'AuthController', 'method' => 'refresh', 'auth' => false],
     'POST /auth/forgot-password' => ['controller' => 'AuthController', 'method' => 'forgotPassword', 'auth' => false],
     'POST /auth/reset-password' => ['controller' => 'AuthController', 'method' => 'resetPassword', 'auth' => false],
@@ -17,8 +21,16 @@ return [
 
     // Auth routes (Protected)
     'GET /auth/me' => ['controller' => 'AuthController', 'method' => 'me', 'auth' => true],
+    'GET /auth/mfa/status' => ['controller' => 'AuthController', 'method' => 'mfaStatus', 'auth' => true],
+    'POST /auth/mfa/setup' => ['controller' => 'AuthController', 'method' => 'beginMfaSetup', 'auth' => true],
+    'POST /auth/mfa/confirm' => ['controller' => 'AuthController', 'method' => 'confirmMfaSetup', 'auth' => true],
+    'POST /auth/mfa/recovery-codes' => ['controller' => 'AuthController', 'method' => 'regenerateMfaRecoveryCodes', 'auth' => true],
+    'POST /auth/mfa/disable' => ['controller' => 'AuthController', 'method' => 'disableMfa', 'auth' => true],
     'POST /auth/logout' => ['controller' => 'AuthController', 'method' => 'logout', 'auth' => false],
     'POST /auth/change-password' => ['controller' => 'AuthController', 'method' => 'changePassword', 'auth' => true],
+    'GET /auth/sessions' => ['controller' => 'AuthController', 'method' => 'getSessions', 'auth' => true],
+    'DELETE /auth/sessions/{id}' => ['controller' => 'AuthController', 'method' => 'revokeSession', 'auth' => true],
+    'POST /auth/sessions/revoke-others' => ['controller' => 'AuthController', 'method' => 'revokeOtherSessions', 'auth' => true],
 
     // Dashboard routes (Protected)
     'GET /dashboard/superadmin' => ['controller' => 'DashboardController', 'method' => 'superAdminStats', 'auth' => true],
@@ -63,6 +75,7 @@ return [
     'DELETE /users/{uuid}/roles/{roleId}' => ['controller' => 'UserController', 'method' => 'removeRole', 'auth' => true],
     'GET /users/{uuid}/activity' => ['controller' => 'UserController', 'method' => 'getActivity', 'auth' => true],
     'POST /users/{uuid}/reset-password' => ['controller' => 'UserController', 'method' => 'resetPassword', 'auth' => true],
+    'POST /users/{uuid}/verify-email' => ['controller' => 'UserController', 'method' => 'verifyEmailByAdmin', 'auth' => true],
     'POST /users/import' => ['controller' => 'UserController', 'method' => 'import', 'auth' => true],
 
     // Superadmin-prefixed user routes (used by frontend under /api/superadmin/users)
@@ -73,6 +86,7 @@ return [
     'DELETE /superadmin/users/{uuid}' => ['controller' => 'UserController', 'method' => 'delete', 'auth' => true],
     'POST /superadmin/users/{uuid}/roles' => ['controller' => 'UserController', 'method' => 'assignRoles', 'auth' => true],
     'POST /superadmin/users/{uuid}/reset-password' => ['controller' => 'UserController', 'method' => 'resetPassword', 'auth' => true],
+    'POST /superadmin/users/{uuid}/verify-email' => ['controller' => 'UserController', 'method' => 'verifyEmailByAdmin', 'auth' => true],
     'POST /superadmin/users/bulk' => ['controller' => 'UserController', 'method' => 'bulk', 'auth' => true],
     'POST /superadmin/users/import' => ['controller' => 'UserController', 'method' => 'import', 'auth' => true],
 
@@ -103,6 +117,8 @@ return [
     'GET /notifications' => ['controller' => 'NotificationController', 'method' => 'index', 'auth' => true],
     'GET /notifications/summary' => ['controller' => 'NotificationController', 'method' => 'getSummary', 'auth' => true],
     'GET /notifications/unread-count' => ['controller' => 'NotificationController', 'method' => 'getUnreadCount', 'auth' => true],
+    'GET /notification-preferences' => ['controller' => 'NotificationController', 'method' => 'getPreferences', 'auth' => true],
+    'PUT /notification-preferences' => ['controller' => 'NotificationController', 'method' => 'updatePreferences', 'auth' => true],
     'GET /notifications/{uuid}' => ['controller' => 'NotificationController', 'method' => 'show', 'auth' => true],
     'POST /notifications' => ['controller' => 'NotificationController', 'method' => 'create', 'auth' => true],
     'PUT /notifications/read-all' => ['controller' => 'NotificationController', 'method' => 'markAllAsRead', 'auth' => true],
@@ -320,8 +336,12 @@ return [
     'DELETE /results/{id}' => ['controller' => 'ResultController', 'method' => 'delete', 'auth' => true],
 
     // Teacher Subject routes
-    'GET /teachers/{teacherId}/subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'getTeacherSubjects', 'auth' => true],
+    'GET /teachers/{uuid}/subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'getTeacherSubjects', 'auth' => true],
     'GET /subjects/{subjectId}/teachers' => ['controller' => 'TeacherSubjectController', 'method' => 'getSubjectTeachers', 'auth' => true],
+    'GET /subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'getInstitutionSubjectBanners', 'auth' => true],
+    'GET /teacher/subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'getMySubjectBanners', 'auth' => true],
+    'POST /teacher/subject-banners' => ['controller' => 'TeacherSubjectController', 'method' => 'setMySubjectBanner', 'auth' => true],
+    'DELETE /teacher/subject-banners/{subjectId}' => ['controller' => 'TeacherSubjectController', 'method' => 'deleteMySubjectBanner', 'auth' => true],
     'GET /teacher-subjects/{id}' => ['controller' => 'TeacherSubjectController', 'method' => 'show', 'auth' => true],
     'POST /teacher-subjects' => ['controller' => 'TeacherSubjectController', 'method' => 'create', 'auth' => true],
     'PUT /teacher-subjects/{id}' => ['controller' => 'TeacherSubjectController', 'method' => 'update', 'auth' => true],
@@ -500,6 +520,20 @@ return [
     'POST /superadmin-activity' => ['controller' => 'SuperadminActivityController', 'method' => 'store', 'auth' => true],
     'DELETE /superadmin-activity/cleanup' => ['controller' => 'SuperadminActivityController', 'method' => 'cleanup', 'auth' => true],
 
+    // Superadmin database management (backups and destructive maintenance)
+    'GET /database-management/stats' => ['controller' => 'DatabaseManagementController', 'method' => 'stats', 'auth' => true],
+    'GET /database-management/backups' => ['controller' => 'DatabaseManagementController', 'method' => 'listBackups', 'auth' => true],
+    'POST /database-management/backups' => ['controller' => 'DatabaseManagementController', 'method' => 'createBackup', 'auth' => true],
+    'GET /database-management/backups/{name}/download' => ['controller' => 'DatabaseManagementController', 'method' => 'downloadBackup', 'auth' => true],
+    'DELETE /database-management/backups/{name}' => ['controller' => 'DatabaseManagementController', 'method' => 'deleteBackup', 'auth' => true],
+    'POST /database-management/backups/{name}/restore' => ['controller' => 'DatabaseManagementController', 'method' => 'restoreBackup', 'auth' => true],
+    'POST /database-management/restore-upload' => ['controller' => 'DatabaseManagementController', 'method' => 'restoreUpload', 'auth' => true],
+    'POST /database-management/maintenance' => ['controller' => 'DatabaseManagementController', 'method' => 'maintenance', 'auth' => true],
+    'POST /database-management/reset' => ['controller' => 'DatabaseManagementController', 'method' => 'reset', 'auth' => true],
+    'GET /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'getSchedule', 'auth' => true],
+    'PUT /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'saveSchedule', 'auth' => true],
+    'DELETE /database-management/schedule' => ['controller' => 'DatabaseManagementController', 'method' => 'deleteSchedule', 'auth' => true],
+
     // Alias routes for frontend logs UI
     'GET /logs' => ['controller' => 'SuperadminActivityController', 'method' => 'index', 'auth' => true],
     'GET /logs/stats' => ['controller' => 'SuperadminActivityController', 'method' => 'stats', 'auth' => true],
@@ -565,7 +599,7 @@ return [
 
     // Subscription routes (Billing & Subscription Management)
     'GET /subscriptions' => ['controller' => 'SubscriptionController', 'method' => 'index', 'auth' => true],
-    'GET /subscriptions/plans' => ['controller' => 'SubscriptionController', 'method' => 'getPlans', 'auth' => false],
+    'GET /subscriptions/plans' => ['controller' => 'SubscriptionController', 'method' => 'getPlans', 'auth' => true],
     'GET /subscriptions/stats' => ['controller' => 'SubscriptionController', 'method' => 'getStatistics', 'auth' => true],
     'GET /subscriptions/institution/{institutionId}/active' => ['controller' => 'SubscriptionController', 'method' => 'getActiveSubscription', 'auth' => true],
     'GET /subscriptions/check/{institutionId}' => ['controller' => 'SubscriptionController', 'method' => 'checkStatus', 'auth' => true],

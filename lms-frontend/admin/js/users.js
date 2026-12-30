@@ -20,6 +20,8 @@
         busy: false,
     };
 
+    const LOCAL_DEMO_PARENT_UUID = 'd14d44ac-0d3a-48f2-9713-d5c3b2902da9';
+
     document.addEventListener('page:loaded', function (e) {
         if (e.detail && e.detail.page === 'users') {
             initUsersPage();
@@ -27,6 +29,8 @@
     });
 
     function initUsersPage() {
+        S.page = 1;
+        S.pageSize = getAdminItemsPerPage();
         bindEvents();
         loadRolesAndUsers();
     }
@@ -291,6 +295,8 @@
             const statusClass = isActive ? 'status-active' : 'status-inactive';
             const statusText = isActive ? 'Active' : 'Inactive';
             const toggleLabel = isActive ? 'Deactivate' : 'Activate';
+            const isEmailVerified = Number(user.is_email_verified) === 1;
+            const isDemoParent = isLocalDemoParent(user);
 
             return '' +
                 '<tr>' +
@@ -299,7 +305,13 @@
                             '<div class="user-avatar" style="background:' + avatarColor + '">' + esc(initials) + '</div>' +
                             '<div class="user-cell-details">' +
                                 '<span class="user-cell-name">' + esc(fullName) + '</span>' +
+                                (isDemoParent
+                                    ? '<span class="demo-account-label">Local test/demo parent</span>'
+                                    : '') +
                                 '<a href="mailto:' + esc(user.email || '-') + '" class="user-cell-email">' + esc(user.email || '-') + '</a>' +
+                                (user.email && !isEmailVerified
+                                    ? '<span class="email-unverified-label">Email unverified</span>'
+                                    : '') +
                             '</div>' +
                         '</div>' +
                     '</td>' +
@@ -309,6 +321,9 @@
                     '<td><span class="status-badge ' + statusClass + '">' + statusText + '</span></td>' +
                     '<td>' +
                         '<div class="user-actions">' +
+                            (!isEmailVerified
+                                ? actionBtn('verify-email', 'fa-envelope-circle-check', 'Verify Email', user.uuid, 'btn-verify')
+                                : '') +
                             actionBtn('edit', 'fa-edit', 'Edit User', user.uuid, 'btn-edit') +
                             actionBtn('assign-role', 'fa-user-shield', 'Assign Role', user.uuid, 'btn-role') +
                             actionBtn('toggle-status', isActive ? 'fa-user-slash' : 'fa-user-check', toggleLabel, user.uuid, 'btn-toggle') +
@@ -419,6 +434,10 @@
         }
         if (action === 'toggle-status') {
             toggleStatus(user);
+            return;
+        }
+        if (action === 'verify-email') {
+            verifyUserEmail(user);
             return;
         }
         if (action === 'reset-password') {
@@ -605,6 +624,30 @@
         );
     }
 
+    function verifyUserEmail(user) {
+        if (!user || !user.uuid) return;
+
+        showConfirmPopup(
+            'Verify Email',
+            'Mark the email address for ' + displayName(user) + ' as verified?',
+            async function () {
+                try {
+                    const endpoint = API_ENDPOINTS.USER_VERIFY_EMAIL
+                        ? API_ENDPOINTS.USER_VERIFY_EMAIL(user.uuid)
+                        : (API_ENDPOINTS.USER_BY_ID(user.uuid) + '/verify-email');
+
+                    await API.post(endpoint, {});
+                    toast('Email address verified', 'success');
+                    await loadUsers();
+                    applyFilters();
+                } catch (err) {
+                    console.error('Verify email error:', err);
+                    toast(err.message || 'Failed to verify email', 'error');
+                }
+            }
+        );
+    }
+
     function openResetPasswordModal(user) {
         S.activeUser = user;
         setValue('resetPasswordInput', randomPassword(12));
@@ -656,7 +699,7 @@
             target.textContent = 'Recent activity for ' + displayName(user);
         }
 
-        const list = document.getElementById('activityList');
+        const list = document.getElementById('userActivityList');
         if (list) {
             list.innerHTML = '<p style="color:var(--text-secondary,#64748b)">Loading activity...</p>';
         }
@@ -676,6 +719,10 @@
     function closeActivityModal() {
         S.activeUser = null;
         hideModal('activityModal');
+    }
+
+    function isLocalDemoParent(user) {
+        return String(user && user.uuid || '').toLowerCase() === LOCAL_DEMO_PARENT_UUID;
     }
 
     // fixerMarker: 2026-12-15 credential-cards
@@ -1188,7 +1235,7 @@
     }
 
     function renderActivity(rows, errorMessage) {
-        const list = document.getElementById('activityList');
+        const list = document.getElementById('userActivityList');
         if (!list) return;
 
         if (errorMessage) {
@@ -1202,43 +1249,16 @@
         }
 
         list.innerHTML = rows.map(function (item) {
+            const activity = ActivityDisplay.normalizeUserActivity(item);
             const when = formatDateTime(item.created_at);
-            const type = item.activity_type || 'activity';
-            const details = formatActivityDetails(item.activity_details);
             return '' +
                 '<div style="border:1px solid #e5e7eb;border-radius:10px;padding:0.75rem;margin-bottom:0.5rem;">' +
                     '<div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:center;">' +
-                        '<strong>' + esc(type.replace(/_/g, ' ')) + '</strong>' +
+                        '<strong>' + esc(activity.description) + '</strong>' +
                         '<span style="color:var(--text-secondary,#64748b);font-size:0.85rem;">' + esc(when) + '</span>' +
                     '</div>' +
-                    '<div style="margin-top:0.35rem;color:var(--text-secondary,#64748b)">' + esc(details) + '</div>' +
                 '</div>';
         }).join('');
-    }
-
-    function formatActivityDetails(raw) {
-        if (!raw) return 'No additional details.';
-        if (typeof raw === 'string') {
-            try {
-                const parsed = JSON.parse(raw);
-                return simplifyObject(parsed);
-            } catch (_) {
-                return raw;
-            }
-        }
-        if (typeof raw === 'object') {
-            return simplifyObject(raw);
-        }
-        return String(raw);
-    }
-
-    function simplifyObject(obj) {
-        const keys = Object.keys(obj || {});
-        if (!keys.length) return 'No additional details.';
-        return keys.slice(0, 4).map(function (k) {
-            const val = obj[k];
-            return k + ': ' + (typeof val === 'object' ? JSON.stringify(val) : String(val));
-        }).join(' | ');
     }
 
     function extractList(response) {

@@ -147,6 +147,7 @@
       populateForm(_user);
       loadQuickStats();
       loadActivityLog();
+      loadLoginHistory();
       loadPreferences();
     } catch (err) {
       console.error('Failed to load profile:', err);
@@ -183,14 +184,20 @@ function capitalize(word) {
     // Profile photo
     if (u.profile_photo) {
       const img = document.getElementById('profileImage');
-      if (img) img.src = (API_BASE_URL || '') + u.profile_photo;
+      if (img) {
+        img.dataset.userPhoto = '1';
+        img.src = (API_BASE_URL || '') + u.profile_photo;
+      }
     } else {
       // Fallback to localStorage cached URL
       try {
         const cached = localStorage.getItem(`lms_photo_${u.uuid}`);
         if (cached) {
           const img = document.getElementById('profileImage');
-          if (img) img.src = cached;
+          if (img) {
+            img.dataset.userPhoto = '1';
+            img.src = cached;
+          }
         }
       } catch (_) {}
     }
@@ -310,7 +317,10 @@ function capitalize(word) {
         const reader = new FileReader();
         reader.onload = ev => {
           const img = document.getElementById('profileImage');
-          if (img) img.src = ev.target.result;
+          if (img) {
+            img.dataset.userPhoto = '1';
+            img.src = ev.target.result;
+          }
         };
         reader.readAsDataURL(file);
         // Upload in background
@@ -350,7 +360,12 @@ function capitalize(word) {
           const headerInitials = document.getElementById('userInitials');
           const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
           const photoUrl = /^https?:\/\//i.test(url) ? url : (base + (url.startsWith('/') ? '' : '/') + url);
-          if (headerImg) { headerImg.src = photoUrl; headerImg.style.display = 'block'; }
+          if (headerImg) {
+            headerImg.dataset.userPhoto = '1';
+            headerImg.style.objectFit = 'cover';
+            headerImg.src = photoUrl;
+            headerImg.style.display = 'block';
+          }
           if (headerInitials) headerInitials.style.display = 'none';
           if (headerAvatar && headerAvatar.style) headerAvatar.style.background = 'transparent';
         } catch (_) {}
@@ -458,31 +473,77 @@ function capitalize(word) {
   }
 
   // â”€â”€ Preferences (localStorage) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  function loadPreferences() {
+  async function loadLoginHistory() {
+    const tbody = document.querySelector('.login-history-table tbody');
+    if (!tbody) return;
+
+    tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Loading login history&hellip;</td></tr>';
+
+    try {
+      const response = await API.get(API_ENDPOINTS.LOGIN_ACTIVITY_MY_HISTORY, { page: 1, limit: 100 });
+      const history = response?.data?.data;
+
+      if (!Array.isArray(history) || history.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="table-empty"><i class="fas fa-history"></i> No login history available.</td></tr>';
+        return;
+      }
+
+      const deviceLabel = userAgent => {
+        const ua = String(userAgent || '');
+        const browser = ua.includes('Edg/') ? 'Edge'
+          : ua.includes('Chrome/') ? 'Chrome'
+          : ua.includes('Firefox/') ? 'Firefox'
+          : ua.includes('Safari/') ? 'Safari'
+          : 'Unknown browser';
+        const os = /Android/i.test(ua) ? 'Android'
+          : /iPhone|iPad|iPod/i.test(ua) ? 'iOS'
+          : /Windows/i.test(ua) ? 'Windows'
+          : /Mac OS/i.test(ua) ? 'macOS'
+          : /Linux/i.test(ua) ? 'Linux'
+          : 'Unknown device';
+        return `${browser} on ${os}`;
+      };
+
+      tbody.innerHTML = history.map(entry => {
+        const date = new Date(entry.login_time);
+        const dateTime = Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString();
+        const status = Number(entry.is_successful) === 1 ? 'Successful' : 'Failed';
+        return `<tr>
+          <td>${esc(dateTime)}</td>
+          <td>${esc(deviceLabel(entry.user_agent))}</td>
+          <td>Not available</td>
+          <td>${esc(entry.ip_address || 'Unknown')}</td>
+          <td>${status}</td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      console.error('Failed to load login history:', err);
+      tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Could not load login history. Please refresh and try again.</td></tr>';
+    }
+  }
+
+  async function loadPreferences() {
     try {
       const prefs = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-      // Map toggle ids to pref keys
-      const prefItems = document.querySelectorAll('.pref-item');
-      prefItems.forEach((item, i) => {
-        const toggle = item.querySelector('input[type="checkbox"]');
-        const key = `pref_${i}`;
-        if (toggle && prefs[key] !== undefined) toggle.checked = prefs[key];
-      });
       // Display prefs
       if (prefs.language) { const el = document.getElementById('language-pref'); if (el) el.value = prefs.language; }
       if (prefs.timezone) { const el = document.getElementById('timezone-pref'); if (el) el.value = prefs.timezone; }
       if (prefs.date_format) { const el = document.getElementById('date-format'); if (el) el.value = prefs.date_format; }
       if (prefs.per_page) { const el = document.getElementById('items-per-page'); if (el) el.value = prefs.per_page; }
+      if (typeof NotificationAPI !== 'undefined') {
+        const response = await NotificationAPI.getPreferences();
+        const server = response?.data || response || {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          const key = input.dataset.preference;
+          input.checked = server[key] == 1 || server[key] === true;
+        });
+      }
     } catch (_) {}
   }
 
-  function savePreferences() {
+  async function savePreferences() {
     try {
       const prefs = {};
-      document.querySelectorAll('.pref-item').forEach((item, i) => {
-        const toggle = item.querySelector('input[type="checkbox"]');
-        if (toggle) prefs[`pref_${i}`] = toggle.checked;
-      });
       const langEl = document.getElementById('language-pref');
       const tzEl   = document.getElementById('timezone-pref');
       const dfEl   = document.getElementById('date-format');
@@ -492,6 +553,25 @@ function capitalize(word) {
       if (dfEl)   prefs.date_format = dfEl.value;
       if (ppEl)   prefs.per_page    = ppEl.value;
       localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+
+      const desktop = document.querySelector('[data-preference="desktop_enabled"]');
+      if (desktop?.checked) {
+        let permission = 'Notification' in window ? Notification.permission : 'unsupported';
+        if (permission === 'default') {
+          try { permission = await Notification.requestPermission(); } catch (_) { permission = 'denied'; }
+        }
+        if (permission !== 'granted') {
+          desktop.checked = false;
+          showToast('Desktop notifications require browser permission.', 'warning');
+        }
+      }
+      if (typeof NotificationAPI !== 'undefined') {
+        const payload = {};
+        document.querySelectorAll('[data-preference]').forEach(input => {
+          payload[input.dataset.preference] = input.checked;
+        });
+        await NotificationAPI.updatePreferences(payload);
+      }
       showToast('Preferences saved.');
     } catch (_) {
       showToast('Failed to save preferences.', 'error');
@@ -500,7 +580,7 @@ function capitalize(word) {
 
   // â”€â”€ Cancel / Reload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function setupCancelBtns() {
-    document.querySelectorAll('.btn-cancel').forEach(btn => {
+    document.querySelectorAll('#personal-tab .panel-actions .btn-cancel, #preferences-tab .panel-actions .btn-cancel').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (await showConfirm('Discard unsaved changes?', 'Discard Changes')) {
           if (_user) populateForm(_user);
@@ -527,31 +607,17 @@ function capitalize(word) {
 
   // â”€â”€ Session management (UI-only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function setupSessionBtns() {
-    document.querySelectorAll('.btn-revoke-session').forEach(btn => {
-      btn.addEventListener('click', async function () {
-        const item = this.closest('.session-item');
-        const name = item?.querySelector('h4')?.textContent || 'this device';
-        if (await showConfirm(`Revoke access for "${name}"?`, 'Revoke Session')) {
-          item?.remove();
-          showToast('Session revoked.');
-        }
-      });
-    });
-
-    const revokeAll = document.querySelector('.btn-revoke-all');
-    if (revokeAll) {
-      revokeAll.addEventListener('click', async () => {
-        if (await showConfirm('Sign out from all other devices?', 'Sign Out Everywhere')) {
-          document.querySelectorAll('.session-item:not(.current)').forEach(el => el.remove());
-          showToast('All other sessions terminated.');
-        }
-      });
+    if (window.LMSActiveSessions) {
+      window.LMSActiveSessions.init();
     }
   }
 
   // â”€â”€ Main init â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function initializeProfile() {
     setupTabs();
+    if (window.__LMS_PAGE_PARAMS__?.get('tab') === 'activity') {
+      document.querySelector('.profile-tab[data-tab="activity"]')?.click();
+    }
     setupPasswordToggles();
     setupPhotoUpload();
     setupSaveBtns();

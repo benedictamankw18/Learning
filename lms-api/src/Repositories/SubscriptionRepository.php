@@ -8,6 +8,7 @@ use App\Utils\UuidHelper;
 class SubscriptionRepository extends BaseRepository
 {
     protected $table = 'institutions';
+    protected $primaryKey = 'institution_id';
 
     /**
      * Get all subscriptions (from institutions table)
@@ -19,32 +20,15 @@ class SubscriptionRepository extends BaseRepository
                 i.subscription_plan, i.status, i.subscription_expires_at,
                 i.max_students, i.max_teachers, i.created_at, i.updated_at,
                 CASE 
-                    WHEN i.subscription_expires_at < CURDATE() THEN 'expired'
+                    WHEN i.subscription_expires_at <= CURDATE() THEN 'expired'
+                    WHEN i.status <> 'active' THEN i.status
+                    WHEN i.subscription_expires_at IS NULL THEN 'inactive'
                     WHEN i.subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 'expiring_soon'
-                    WHEN i.status = 'active' THEN 'active'
-                    ELSE 'inactive'
+                    ELSE 'active'
                 END as subscription_status
-                FROM {$this->table} i
-                WHERE 1=1";
-        $params = [];
-
-        if (!empty($filters['institution_id'])) {
-            $sql .= " AND i.institution_id = :institution_id";
-            $params[':institution_id'] = $filters['institution_id'];
-        }
-
-        if (!empty($filters['status'])) {
-            if ($filters['status'] === 'active') {
-                $sql .= " AND i.status = 'active' AND i.subscription_expires_at >= CURDATE()";
-            } elseif ($filters['status'] === 'expired') {
-                $sql .= " AND i.subscription_expires_at < CURDATE()";
-            } elseif ($filters['status'] === 'expiring_soon') {
-                $sql .= " AND i.subscription_expires_at BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)";
-            } else {
-                $sql .= " AND i.status = :status";
-                $params[':status'] = $filters['status'];
-            }
-        }
+                FROM {$this->table} i";
+        [$where, $params] = $this->buildFilters($filters);
+        $sql .= $where;
 
         $sql .= " ORDER BY i.subscription_expires_at DESC LIMIT :limit OFFSET :offset";
         $params[':limit'] = (int) $limit;
@@ -65,32 +49,64 @@ class SubscriptionRepository extends BaseRepository
 
     public function count(array $filters = []): int
     {
-        $sql = "SELECT COUNT(*) as total FROM {$this->table} i WHERE 1=1";
+        [$where, $params] = $this->buildFilters($filters);
+        $sql = "SELECT COUNT(*) as total FROM {$this->table} i" . $where;
+        $stmt = $this->db->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+        $stmt->execute();
+
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        return (int) $result['total'];
+    }
+
+    public function institutionCodeExists(string $code): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM {$this->table} WHERE institution_code = :code LIMIT 1");
+        $stmt->execute([':code' => trim($code)]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    private function buildFilters(array $filters): array
+    {
+        $where = ' WHERE i.subscription_plan IS NOT NULL';
         $params = [];
 
         if (!empty($filters['institution_id'])) {
-            $sql .= " AND i.institution_id = :institution_id";
-            $params[':institution_id'] = $filters['institution_id'];
+            $where .= ' AND i.institution_id = :institution_id';
+            $params[':institution_id'] = (int) $filters['institution_id'];
         }
-
+        if (!empty($filters['search'])) {
+            $search = '%' . trim((string) $filters['search']) . '%';
+            $where .= ' AND (i.institution_name LIKE :name_search OR i.institution_code LIKE :code_search)';
+            $params[':name_search'] = $search;
+            $params[':code_search'] = $search;
+        }
         if (!empty($filters['status'])) {
-            if ($filters['status'] === 'active') {
-                $sql .= " AND i.status = 'active' AND i.subscription_expires_at >= CURDATE()";
-            } elseif ($filters['status'] === 'expired') {
-                $sql .= " AND i.subscription_expires_at < CURDATE()";
-            } elseif ($filters['status'] === 'expiring_soon') {
-                $sql .= " AND i.subscription_expires_at BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)";
-            } else {
-                $sql .= " AND i.status = :status";
-                $params[':status'] = $filters['status'];
+            switch ($filters['status']) {
+                case 'active':
+                    $where .= " AND i.status = 'active' AND i.subscription_expires_at > CURDATE()";
+                    break;
+                case 'expired':
+                    $where .= ' AND i.subscription_expires_at <= CURDATE()';
+                    break;
+                case 'expiring_soon':
+                    $where .= " AND i.status = 'active' AND i.subscription_expires_at > CURDATE() AND i.subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)";
+                    break;
+                case 'inactive':
+                case 'suspended':
+                    $where .= ' AND i.status = :status';
+                    $params[':status'] = $filters['status'];
+                    break;
+                default:
+                    $where .= " AND i.status = :status";
+                    $params[':status'] = $filters['status'];
+                    break;
             }
         }
 
-        $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
-
-        $result = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $result['total'];
+        return [$where, $params];
     }
 
     /**
@@ -100,7 +116,7 @@ class SubscriptionRepository extends BaseRepository
     {
         $sql = "SELECT COUNT(*) as total FROM {$this->table}
                 WHERE status = 'active'
-                  AND subscription_expires_at >= CURDATE()
+                  AND subscription_expires_at > CURDATE()
                   AND created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')";
         $stmt = $this->db->query($sql);
         return (int) $stmt->fetchColumn();
@@ -125,10 +141,11 @@ class SubscriptionRepository extends BaseRepository
 {
         $sql = "SELECT i.*,
                 CASE 
-                    WHEN i.subscription_expires_at < CURDATE() THEN 'expired'
+                    WHEN i.subscription_expires_at <= CURDATE() THEN 'expired'
+                    WHEN i.status <> 'active' THEN i.status
+                    WHEN i.subscription_expires_at IS NULL THEN 'inactive'
                     WHEN i.subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 'expiring_soon'
-                    WHEN i.status = 'active' THEN 'active'
-                    ELSE 'inactive'
+                    ELSE 'active'
                 END as subscription_status
                 FROM {$this->table} i
                 WHERE i.institution_id = :id";
@@ -215,7 +232,7 @@ class SubscriptionRepository extends BaseRepository
         }
 
         if (empty($fields)) {
-            return true;
+            return false;
         }
 
         $fields[] = "updated_at = NOW()";
@@ -232,111 +249,46 @@ class SubscriptionRepository extends BaseRepository
                 WHERE is_active = 1
                 ORDER BY sort_order ASC, amount ASC, plan_id ASC";
 
-        try {
-            $stmt = $this->db->prepare($sql);
-            $stmt->execute();
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            if (!empty($rows)) {
-                return array_map(function ($row) {
-                    $features = [];
-                    if (!empty($row['features_json'])) {
-                        $decoded = json_decode($row['features_json'], true);
-                        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                            $features = $decoded;
-                        }
-                    }
-
-                    return [
-                        'id' => (int) $row['plan_id'],
-                        'name' => $row['plan_name'],
-                        'amount' => (float) $row['amount'],
-                        'currency' => $row['currency'] ?: 'GHS',
-                        'duration' => ((int) $row['duration_months']) . ' months',
-                        'max_students' => (int) $row['max_students'],
-                        'max_teachers' => (int) $row['max_teachers'],
-                        'features' => $features
-                    ];
-                }, $rows);
+        return array_map(function ($row) {
+            $features = [];
+            if (!empty($row['features_json'])) {
+                $decoded = json_decode($row['features_json'], true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $features = $decoded;
+                }
             }
-        } catch (\Throwable $e) {
-            // Fall back to defaults if migration/table is not available yet.
-        }
 
-        return $this->getDefaultPlans();
-    }
-
-    private function getDefaultPlans(): array
-    {
-        return [
-            [
-                'id' => 1,
-                'name' => 'Basic',
-                'amount' => 5000.00,
-                'currency' => 'GHS',
-                'duration' => '1 year',
-                'max_students' => 500,
-                'max_teachers' => 50,
-                'features' => [
-                    'Student Management',
-                    'Teacher Management',
-                    'Attendance Tracking',
-                    'Grade Management',
-                    'Reports',
-                    'Parent Portal'
-                ]
-            ],
-            [
-                'id' => 2,
-                'name' => 'Standard',
-                'amount' => 10000.00,
-                'currency' => 'GHS',
-                'duration' => '1 year',
-                'max_students' => 1000,
-                'max_teachers' => 100,
-                'features' => [
-                    'All Basic Features',
-                    'Advanced Analytics',
-                    'SMS Notifications',
-                    'Email Integration',
-                    'Timetable Management',
-                    'Library Management'
-                ]
-            ],
-            [
-                'id' => 3,
-                'name' => 'Premium',
-                'amount' => 20000.00,
-                'currency' => 'GHS',
-                'duration' => '1 year',
-                'max_students' => 5000,
-                'max_teachers' => 500,
-                'features' => [
-                    'All Standard Features',
-                    'Unlimited Students/Teachers',
-                    'API Access',
-                    'Custom Branding',
-                    'Priority Support',
-                    'Mobile App Access',
-                    'Advanced Security'
-                ]
-            ]
-        ];
+            return [
+                'id' => (int) $row['plan_id'],
+                'name' => $row['plan_name'],
+                'amount' => (float) $row['amount'],
+                'currency' => $row['currency'] ?: 'GHS',
+                'duration' => ((int) $row['duration_months']) . ' months',
+                'max_students' => (int) $row['max_students'],
+                'max_teachers' => (int) $row['max_teachers'],
+                'features' => $features
+            ];
+        }, $rows);
     }
 
     public function getActiveByInstitution($institutionId)
     {
         $sql = "SELECT i.*,
                 CASE 
-                    WHEN i.subscription_expires_at < CURDATE() THEN 'expired'
-                    WHEN i.subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 'expiring_soon'
+                    WHEN i.subscription_expires_at <= CURDATE() THEN 'expired'
+                    WHEN i.subscription_expires_at > CURDATE()
+                        AND i.subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 'expiring_soon'
                     WHEN i.status = 'active' THEN 'active'
                     ELSE 'inactive'
                 END as subscription_status
                 FROM {$this->table} i
                 WHERE i.institution_id = :institution_id 
                 AND i.status = 'active'
-                AND i.subscription_expires_at >= CURDATE()
+                AND i.subscription_expires_at > CURDATE()
                 LIMIT 1";
 
         $stmt = $this->db->prepare($sql);
@@ -349,10 +301,10 @@ class SubscriptionRepository extends BaseRepository
     {
         $sql = "SELECT 
                 COUNT(*) as total_subscriptions,
-                SUM(CASE WHEN status = 'active' AND subscription_expires_at >= CURDATE() THEN 1 ELSE 0 END) as active_subscriptions,
-                SUM(CASE WHEN status = 'active' AND subscription_expires_at < CURDATE() THEN 1 ELSE 0 END) as expired_subscriptions,
-                SUM(CASE WHEN status = 'inactive' OR status = 'suspended' THEN 1 ELSE 0 END) as inactive_subscriptions,
-                SUM(CASE WHEN subscription_expires_at BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 1 ELSE 0 END) as expiring_soon
+                SUM(CASE WHEN status = 'active' AND subscription_expires_at > CURDATE() THEN 1 ELSE 0 END) as active_subscriptions,
+                SUM(CASE WHEN subscription_expires_at <= CURDATE() THEN 1 ELSE 0 END) as expired_subscriptions,
+                SUM(CASE WHEN status IN ('inactive', 'suspended') AND (subscription_expires_at IS NULL OR subscription_expires_at > CURDATE()) THEN 1 ELSE 0 END) as inactive_subscriptions,
+                SUM(CASE WHEN status = 'active' AND subscription_expires_at > CURDATE() AND subscription_expires_at <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 1 ELSE 0 END) as expiring_soon
                 FROM {$this->table}
                 WHERE subscription_plan IS NOT NULL";
 
@@ -365,7 +317,7 @@ class SubscriptionRepository extends BaseRepository
     public function checkStatus($institutionId)
     {
         $sql = "SELECT 
-                status,
+                status AS institution_status,
                 subscription_plan,
                 subscription_expires_at,
                 DATEDIFF(subscription_expires_at, CURDATE()) as days_remaining,
@@ -390,23 +342,45 @@ class SubscriptionRepository extends BaseRepository
             ];
         }
 
-        $daysRemaining = $result['days_remaining'];
+        if (empty($result['subscription_plan']) || empty($result['subscription_expires_at'])) {
+            return [
+                'status' => 'no_subscription',
+                'message' => 'No subscription found',
+                'subscription_plan' => $result['subscription_plan'],
+                'subscription_expires_at' => $result['subscription_expires_at'],
+                'max_students' => (int) $result['max_students'],
+                'max_teachers' => (int) $result['max_teachers'],
+                'days_remaining' => 0,
+                'institution_status' => $result['institution_status'],
+            ];
+        }
+
+        $daysRemaining = (int) ($result['days_remaining'] ?? 0);
         $base = [
             'subscription_plan'      => $result['subscription_plan'],
             'subscription_expires_at'=> $result['subscription_expires_at'],
             'max_students'           => (int) $result['max_students'],
             'max_teachers'           => (int) $result['max_teachers'],
+            'institution_status'     => $result['institution_status'],
         ];
 
-        if ($daysRemaining < 0) {
-            // Update status to inactive/expired
-            $this->update($institutionId, ['status' => 'inactive']);
+        if ($daysRemaining <= 0) {
+            if ($result['institution_status'] === 'active' && !$this->update($institutionId, ['status' => 'inactive'])) {
+                throw new \RuntimeException('Failed to mark expired institution inactive');
+            }
+            $base['institution_status'] = 'inactive';
 
             return array_merge($base, [
                 'status' => 'expired',
                 'message' => 'Subscription has expired',
                 'days_remaining' => 0,
                 'expired_days_ago' => abs($daysRemaining)
+            ]);
+        } elseif ($result['institution_status'] !== 'active') {
+            return array_merge($base, [
+                'status' => $result['institution_status'],
+                'message' => 'Institution is ' . $result['institution_status'],
+                'days_remaining' => max(0, $daysRemaining)
             ]);
         } elseif ($daysRemaining <= 30) {
             return array_merge($base, [

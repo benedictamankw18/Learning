@@ -27,6 +27,7 @@
 
     function initSubjectsPage() {
         S.page       = 1;
+        S.limit      = getAdminItemsPerPage();
         S.search     = '';
         S.isCore     = '';
         S.editingUuid = null;
@@ -48,9 +49,10 @@
         else console.log('[' + type + '] ' + msg);
     }
 
-    function confirm_(title, msg, onConfirm) {
-        if (typeof window.showModal === 'function') window.showModal(title, msg, onConfirm);
-        else { if (confirm(title + '\n' + msg)) onConfirm(); }
+    async function confirm_(title, msg, onConfirm) {
+        if (typeof window.showConfirmModal === 'function') { const r = await window.showConfirmModal({ title, message: msg }); if (r && onConfirm) onConfirm(); return r; }
+        if (typeof window.showModal === 'function') { return new Promise(resolve => { window.showModal(title, msg, () => { if (onConfirm) onConfirm(); resolve(true); }); }); }
+        return false;
     }
 
     function apiReq(method, url, body) {

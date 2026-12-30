@@ -21,7 +21,7 @@
     function initPage() {
         S.editingId = null;
         S.page = 1;
-        S.limit = 20;
+        S.limit = getAdminItemsPerPage();
         S.searchTerm = '';
         S.statusFilter = '';
         setupListeners();
@@ -32,7 +32,7 @@
     function val(id) { const node = el(id); return node ? String(node.value || '').trim() : ''; }
     function setVal(id, value) { const node = el(id); if (node) node.value = value ?? ''; }
     function toast(message, type) { if (window.showToast) window.showToast(message, type); else console.log(message); }
-    function confirm_(title, message, onConfirm) { if (window.showModal) window.showModal(title, message, onConfirm); else if (confirm(`${title}\n${message}`)) onConfirm(); }
+    async function confirm_(title, message, onConfirm) { if (window.showConfirmModal){ const r = await window.showConfirmModal({title:title,message:message}); if(r && onConfirm) onConfirm(); return r; } if (window.showModal) { return new Promise(resolve=>{ window.showModal(title, message, ()=>{ if(onConfirm) onConfirm(); resolve(true); }); }); } return false; }
 
     function setupListeners() {
         el('addGradeLevelBtn')?.addEventListener('click', () => openModal());

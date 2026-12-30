@@ -10,14 +10,15 @@
     --primary: #d4af37;
     --primary-dark: #b8941f;
     --primary-light: #e4c766;
+    --primary-rgb: 212, 175, 55;
 }
 
 .parent-theme .sidebar {
-    border-right-color: rgba(212, 175, 55, 0.1);
+    border-right-color: rgba(var(--primary-rgb), 0.1);
 }
 
 .parent-theme .nav-item.active {
-    background: linear-gradient(90deg, rgba(212, 175, 55, 0.1), transparent);
+    background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.1), transparent);
 }
 
 .parent-theme .nav-item.active::before {
@@ -45,7 +46,7 @@
 }
 
 .my-children-page .child-item-button.active {
-    background: rgba(212, 175, 55, 0.12);
+    background: rgba(var(--primary-rgb), 0.12);
 }
 
 .my-children-page .child-avatar {
@@ -144,7 +145,7 @@
 }
 
 .my-children-page .quick-link:hover {
-    border-color: rgba(212, 175, 55, 0.7);
+    border-color: rgba(var(--primary-rgb), 0.7);
     transform: translateY(-1px);
 }
 
@@ -152,7 +153,7 @@
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    background: rgba(212, 175, 55, 0.15);
+    background: rgba(var(--primary-rgb), 0.15);
     color: var(--primary-dark);
     display: flex;
     align-items: center;
@@ -201,7 +202,7 @@
    Welcome Banner
 ============================================ */
 .welcome-banner {
-    background: linear-gradient(135deg, #d4af37, #e4c766);
+    background: linear-gradient(135deg, var(--primary), var(--primary-light));
     border-radius: var(--border-radius);
     padding: 2rem;
     color: white;
@@ -667,59 +668,59 @@
 
 /* Sidebar nav active item */
 .parent-theme .psnav-item.active {
-    background: rgba(212, 175, 55, 0.12);
-    color: #b8941f;
+    background: rgba(var(--primary-rgb), 0.12);
+    color: var(--primary-dark);
 }
 
 /* Top tab active state — gradient for better contrast */
 .parent-theme .profile-tab.active {
-    background: linear-gradient(135deg, #b8941f, #d4af37);
+    background: linear-gradient(135deg, var(--primary-dark), var(--primary));
     color: #fff;
 }
 
 /* Input focus ring */
 .parent-theme .pf-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.15);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.15);
 }
 
 /* Save / update button hover */
 .parent-theme .btn-save-profile:hover,
 .parent-theme .btn-update-password:hover {
-    background: #b8941f;
+    background: var(--primary-dark);
 }
 
 /* Avatar edit button hover */
 .parent-theme .avatar-edit-btn:hover {
-    background: #b8941f;
+    background: var(--primary-dark);
 }
 
 /* Password show/hide toggle hover */
 .parent-theme .pf-password-wrap .btn-toggle-password:hover {
-    color: #d4af37;
+    color: var(--primary);
 }
 
 /* Load-more button hover */
 .parent-theme .btn-load-more:hover {
-    border-color: #d4af37;
-    color: #d4af37;
-    background: rgba(212, 175, 55, 0.04);
+    border-color: var(--primary);
+    color: var(--primary);
+    background: rgba(var(--primary-rgb), 0.04);
 }
 
 /* Current session highlight */
 .parent-theme .session-item.current-session {
-    border-color: #d4af37;
-    background: rgba(212, 175, 55, 0.04);
+    border-color: var(--primary);
+    background: rgba(var(--primary-rgb), 0.04);
 }
 
 .parent-theme .session-badge {
-    background: rgba(212, 175, 55, 0.15);
-    color: #b8941f;
+    background: rgba(var(--primary-rgb), 0.15);
+    color: var(--primary-dark);
 }
 
 /* Activity spinner */
 .parent-theme .activity-loading i {
-    color: #d4af37;
+    color: var(--primary);
 }
 
 /* ── Notification Preference Cards ── */
@@ -836,7 +837,7 @@
 }
 
 .pf-toggle input:checked + .pf-slider {
-    background: #d4af37;
+    background: var(--primary);
 }
 
 .pf-toggle input:checked + .pf-slider::before {
@@ -844,7 +845,7 @@
 }
 
 .pf-toggle input:focus-visible + .pf-slider {
-    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.3);
+    box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.3);
 }
 
 /* ── Password Strength Bar ── */

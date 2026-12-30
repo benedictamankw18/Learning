@@ -605,7 +605,7 @@
     const modal = document.getElementById("calConfirmModal");
     const messageEl = document.getElementById("calConfirmMessage");
     if (!modal || !messageEl) {
-      return Promise.resolve(window.confirm(message));
+      return Promise.resolve(false);
     }
 
     messageEl.textContent = String(message || "Are you sure you want to continue?");
@@ -1341,6 +1341,13 @@
 
   function formatDate(dateLike) {
     const d = new Date(dateLike);
+    if (Number.isNaN(d.getTime())) return '';
+    if (window.DateUtils && typeof window.DateUtils.formatDate === 'function') {
+      return window.DateUtils.formatDate(d);
+    }
+    if (window.InstitutionBanner && typeof window.InstitutionBanner.formatDate === 'function') {
+      return window.InstitutionBanner.formatDate(d);
+    }
     return d.toLocaleDateString(undefined, {
       day: "2-digit",
       month: "short",

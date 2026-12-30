@@ -23,6 +23,8 @@ services:
     build: ./lms-api
     restart: unless-stopped
     env_file: ./lms-api/.env.docker
+    environment:
+      LMS_DATABASE_BACKUP_DIR: /var/www/html/database-backups
     depends_on:
       db:
         condition: service_healthy
@@ -33,6 +35,21 @@ services:
       - ./lms-api/logs:/var/www/html/logs
       # Private LibreOffice preview cache. Not exposed under /uploads.
       - ./lms-api/material-preview-cache:/var/www/html/material-preview-cache
+      - lms_database_backups:/var/www/html/database-backups
+
+  backup-scheduler:
+    build: ./lms-api
+    restart: unless-stopped
+    user: www-data
+    command: ["sh", "-c", "while true; do php /var/www/html/scripts/database_backup_scheduler.php; sleep 60; done"]
+    env_file: ./lms-api/.env.docker
+    environment:
+      LMS_DATABASE_BACKUP_DIR: /var/www/html/database-backups
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - lms_database_backups:/var/www/html/database-backups
 
   frontend:
     build:
@@ -56,3 +73,4 @@ services:
 
 volumes:
   db_data:
+  lms_database_backups:

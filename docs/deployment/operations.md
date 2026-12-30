@@ -120,6 +120,22 @@ unchanged, and no API reassigns ownership afterwards. If there is nothing to rea
 does not have to exist. It is safe to run after a fresh init as well as an upgrade; back up first
 because it updates existing rows.
 
+### Authenticator-app MFA
+
+Before enabling user MFA on an existing database, configure a separate
+`MFA_ENCRYPTION_KEY` (at least 32 random characters) in the API environment and
+rebuild/recreate the API and frontend so both images contain the MFA code:
+
+```bash
+docker compose build api frontend
+docker compose up -d api frontend
+docker compose exec -T api php /var/www/html/migrations/create_user_mfa_tables.php
+```
+
+Keep this key stable and backed up with the deployment secrets. Rotating or
+losing it makes stored authenticator secrets undecryptable; affected users must
+then have MFA reset through an audited recovery procedure.
+
 `add_course_section_to_questions.php` adds the nullable lesson-plan Topic / Unit / Week link and
 its index without changing existing rows. See
 [`../assessment/question-bank.md`](../assessment/question-bank.md).

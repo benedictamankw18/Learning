@@ -1333,7 +1333,8 @@
                 window.showModal(title, message, function () { resolve(true); }, function () { resolve(false); });
             });
         }
-        return Promise.resolve(window.confirm(title + '\n\n' + message));
+        if (window.showConfirmModal) return window.showConfirmModal({ title: title, message: message });
+        return Promise.resolve(false);
     }
 
     function toast(message, type) {

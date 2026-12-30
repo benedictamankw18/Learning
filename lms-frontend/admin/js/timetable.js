@@ -80,6 +80,8 @@
   async function init() {
     const root = document.getElementById('adminTimetableRoot');
     if (!root) return;
+    S.page = 1;
+    S.pageSize = getAdminItemsPerPage();
     // In SPA navigation, this page can be destroyed and recreated.
     // Bind events per rendered root instance instead of once globally.
     if (root.getAttribute('data-tt-bound') !== '1') {

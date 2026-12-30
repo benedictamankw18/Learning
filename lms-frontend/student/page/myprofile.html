@@ -7,10 +7,10 @@
 
     <!-- Cover + Avatar -->
     <div class="profile-cover">
-      <div class="cover-gradient" style="background:linear-gradient(135deg,#059669,#10b981)"></div>
+      <div class="cover-gradient"></div>
       <div class="profile-avatar-wrap">
         <div class="profile-avatar">
-          <img src="../../assets/img/Ghana-Coat-Of-Arms.jpg" alt="Profile Photo" id="profileImage">
+          <img src="../../assets/img/logo.png" alt="Profile Photo" id="profileImage">
           <button class="avatar-edit-btn" id="changePhotoBtn" title="Change photo">
             <i class="fas fa-camera"></i>
           </button>
@@ -448,7 +448,7 @@
               <p>Receive email alerts for important events</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="email_enabled" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -459,7 +459,7 @@
               <p>Alert when assignments are due soon</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="assignment_submissions" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -470,7 +470,7 @@
               <p>Notify when your grades are released</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="grade_updates" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -481,7 +481,7 @@
               <p>Remind me of tests and exams</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="assessment_reminders" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -492,7 +492,7 @@
               <p>School and class announcements</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox" checked>
+              <input type="checkbox" data-preference="announcements" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -503,7 +503,7 @@
               <p>Show browser pop-up notifications</p>
             </div>
             <label class="toggle-switch">
-              <input type="checkbox">
+              <input type="checkbox" data-preference="desktop_enabled">
               <span class="toggle-slider"></span>
             </label>
           </div>

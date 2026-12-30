@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify LMS Email</title>
+    <link rel="stylesheet" href="../assets/css/main.css">
+    <link rel="stylesheet" href="../assets/css/login.css">
+</head>
+<body class="login-page">
+    <div class="login-container">
+        <div class="login-card fade-in">
+            <div class="login-header"><h1>Email Verification</h1></div>
+            <div id="verificationStatus" style="text-align:center;">Verifying...</div>
+            <p style="text-align:center;margin-top:16px;"><a href="./login.html">Go to login</a></p>
+        </div>
+    </div>
+    <script src="../assets/js/env.js"></script>
+    <script src="../assets/js/config.js"></script>
+    <script src="../assets/js/api.js"></script>
+    <script>
+    (async function () {
+        const token = new URLSearchParams(window.location.search).get('token') || '';
+        const status = document.getElementById('verificationStatus');
+        try {
+            const response = await AuthAPI.verifyEmail(token);
+            const payload = response?.data || response || {};
+            status.textContent = payload.message || 'Email address verified successfully.';
+        } catch (error) {
+            status.textContent = error?.message || 'Invalid or expired verification link.';
+        }
+    })();
+    </script>
+</body>
+</html>

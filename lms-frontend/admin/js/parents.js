@@ -34,6 +34,8 @@
   function initParentsPage() {
     if (!document.getElementById('parentsPageRoot')) return;
     S.prefs = loadPrefs();
+    S.page = 1;
+    S.pageSize = getAdminItemsPerPage();
     bindEvents();
     Promise.all([loadStudents(), loadParents()]).catch(function (err) {
       console.error('Parents page init error:', err);

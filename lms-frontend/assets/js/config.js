@@ -143,9 +143,19 @@ function resolveMaterialUploadUrl(rawPath) {
 const API_ENDPOINTS = {
     // Authentication
     AUTH_LOGIN: '/api/auth/login',
+    AUTH_MFA_LOGIN: '/api/auth/login/2fa',
     AUTH_LOGOUT: '/api/auth/logout',
     AUTH_REFRESH: '/api/auth/refresh',
     AUTH_ME: '/api/auth/me',
+    AUTH_MFA_STATUS: '/api/auth/mfa/status',
+    AUTH_MFA_SETUP: '/api/auth/mfa/setup',
+    AUTH_MFA_CONFIRM: '/api/auth/mfa/confirm',
+    AUTH_MFA_RECOVERY_CODES: '/api/auth/mfa/recovery-codes',
+    AUTH_MFA_DISABLE: '/api/auth/mfa/disable',
+    AUTH_REGISTER: '/api/auth/register',
+    AUTH_REGISTER_OPTIONS: '/api/auth/register/options',
+    AUTH_VERIFY_EMAIL: '/api/auth/verify-email',
+    AUTH_RESEND_EMAIL_VERIFICATION: '/api/auth/resend-email-verification',
     
     // Students
     STUDENTS: '/api/students',
@@ -174,6 +184,9 @@ const API_ENDPOINTS = {
     // Teacher-Subject assignments
     TEACHER_SUBJECT: '/api/teacher-subjects',
     TEACHER_SUBJECT_BY_ID: (id) => `/api/teacher-subjects/${id}`,
+    TEACHER_SUBJECT_BANNERS: '/api/teacher/subject-banners',
+    TEACHER_SUBJECT_BANNER_BY_SUBJECT: (subjectId) => `/api/teacher/subject-banners/${subjectId}`,
+    SUBJECT_BANNERS: '/api/subject-banners',
 
     // Class-Subjects (course records — each links a class section + subject + assigned teacher)
     CLASS_SUBJECTS: '/api/class-subjects',
@@ -210,9 +223,13 @@ const API_ENDPOINTS = {
     USER_PROFILE: '/api/users/profile',
     USER_ACTIVITY: (uuid) => `/api/users/${uuid}/activity`,
     USER_RESET_PASSWORD: (uuid) => `/api/users/${uuid}/reset-password`,
+    USER_VERIFY_EMAIL: (uuid) => `/api/users/${uuid}/verify-email`,
 
     // Auth actions
     AUTH_CHANGE_PASSWORD: '/api/auth/change-password',
+    AUTH_SESSIONS: '/api/auth/sessions',
+    AUTH_SESSIONS_REVOKE_OTHERS: '/api/auth/sessions/revoke-others',
+    AUTH_SESSION_BY_ID: (id) => `/api/auth/sessions/${id}`,
     FILE_UPLOAD: '/api/upload',
 
     // Admin Activity (institution-level audit trail)
@@ -232,6 +249,7 @@ const API_ENDPOINTS = {
     // Superadmin users
     SUPERADMIN_USERS: '/api/superadmin/users',
     SUPERADMIN_USER_BY_ID: (id) => `/api/superadmin/users/${id}`,
+    SUPERADMIN_USER_VERIFY_EMAIL: (uuid) => `/api/superadmin/users/${uuid}/verify-email`,
 
     // Superadmin Activity
     SUPERADMIN_ACTIVITY: '/api/superadmin-activity',
@@ -242,6 +260,7 @@ const API_ENDPOINTS = {
     SUPERADMIN_ACTIVITY_BY_SEVERITY: (severity) => `/api/superadmin-activity/severity/${severity}`,
     SUPERADMIN_ACTIVITY_BY_PERFORMER: (userId) => `/api/superadmin-activity/performer/${userId}`,
     SUPERADMIN_ACTIVITY_CLEANUP: '/api/superadmin-activity/cleanup',
+    DATABASE_MANAGEMENT: '/api/database-management',
 
     // Admin Activity
     ADMIN_ACTIVITY: '/api/admin-activity',
@@ -252,6 +271,9 @@ const API_ENDPOINTS = {
     ADMIN_ACTIVITY_BY_SEVERITY: (severity) => `/api/admin-activity/severity/${severity}`,
     ADMIN_ACTIVITY_BY_PERFORMER: (userId) => `/api/admin-activity/performer/${userId}`,
     ADMIN_ACTIVITY_CLEANUP: '/api/admin-activity/cleanup',
+
+    // Login Activity
+    LOGIN_ACTIVITY_MY_HISTORY: '/api/login-activity/my-history',
 
     // Teacher Activity
     TEACHER_ACTIVITY: '/api/teacher-activity',
@@ -434,6 +456,7 @@ const API_ENDPOINTS = {
     NOTIFICATION_MARK_READ: (id) => `/api/notifications/${id}/read`,
     NOTIFICATION_MARK_ALL_READ: '/api/notifications/read-all',
     NOTIFICATION_DELETE_READ: '/api/notifications/read',
+    NOTIFICATION_PREFERENCES: '/api/notification-preferences',
     
     // Dashboard Stats
     SUPER_ADMIN_STATS: '/api/dashboard/superadmin',

@@ -85,7 +85,8 @@
       });
     }
 
-    return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+    if (window.showConfirmModal) return window.showConfirmModal({ title, message });
+    return Promise.resolve(false);
   }
 
   function setLoading(isLoading, message = 'Loading grade sheet...') {
@@ -730,13 +731,15 @@
     showToastMessage(`Bulk fill applied to ${changed} score cell(s).`, 'success');
   }
 
-  function clearBulkScores() {
+  async function clearBulkScores() {
     if (!state.selectedClassSubject) {
       showStatus('Load a grade sheet before clearing scores.', 'error');
       return;
     }
 
-    const confirmed = window.confirm('Clear all currently entered scores in this sheet?');
+    const confirmed = window.showConfirmModal
+      ? await window.showConfirmModal({ title: 'Clear Scores', message: 'Clear all currently entered scores in this sheet?' })
+      : false;
     if (!confirmed) {
       return;
     }

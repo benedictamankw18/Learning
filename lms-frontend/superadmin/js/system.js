@@ -19,42 +19,25 @@
         return;
     }
     
-    // Listen for page load event from hash router
+    // The settings form is injected by the hash router, so initialize after that page loads.
     document.addEventListener('page:loaded', function(e) {
         if (e.detail && e.detail.page === 'system') {
-            console.log('System page loaded via event, initializing...');
             requestAnimationFrame(() => {
-                setTimeout(() => {
-                    initializeSystemSettings();
-                }, 10);
+                initializeSystemSettings();
             });
         }
     });
-    
-    // Also try to initialize on script load (for initial page load)
-    requestAnimationFrame(() => {
-        setTimeout(() => {
-            initializeSystemSettings();
-        }, 10);
-    });
-    
-    function initializeSystemSettings(retryCount = 0) {
-        console.log('initializeSystemSettings called, retry:', retryCount);
+
+    function initializeSystemSettings() {
+        const root = document.querySelector('.system-settings-page');
+        if (!root) return;
         
         // Tab switching
-        const tabs = document.querySelectorAll('.settings-tab');
-        const panels = document.querySelectorAll('.settings-panel');
-        
-        console.log('Found tabs:', tabs.length);
-        console.log('Found panels:', panels.length);
+        const tabs = root.querySelectorAll('.settings-tab');
+        const panels = root.querySelectorAll('.settings-panel');
         
         if (tabs.length === 0 || panels.length === 0) {
-            if (retryCount < 10) {
-                console.warn('Settings page elements not found, retrying...', retryCount + 1);
-                setTimeout(() => initializeSystemSettings(retryCount + 1), 50);
-            } else {
-                console.error('Failed to find settings page elements after 10 retries');
-            }
+            console.error('System settings tabs or panels were not found.');
             return;
         }
 
@@ -98,6 +81,12 @@
             if (settings.smtp_host) document.getElementById('smtp_host').value = settings.smtp_host;
             if (settings.smtp_port) document.getElementById('smtp_port').value = settings.smtp_port;
             if (settings.from_address) document.getElementById('from_address').value = settings.from_address;
+            if (settings.enable_email_notifications !== undefined) {
+                document.getElementById('enable_email_notifications').value = Number(settings.enable_email_notifications) === 1 ? '1' : '0';
+            }
+            if (settings.enable_sms_notifications !== undefined) {
+                document.getElementById('enable_sms_notifications').value = Number(settings.enable_sms_notifications) === 1 ? '1' : '0';
+            }
             
             if (settings.allow_registration !== undefined) {
                 document.getElementById('allow_registration').value = settings.allow_registration ? '1' : '0';
@@ -120,6 +109,7 @@
         
         // Save settings
         async function saveSettings(data, formButton) {
+        const buttonMarkup = formButton.innerHTML;
         try {
             formButton.disabled = true;
             formButton.innerHTML = '<span>Saving...</span>';
@@ -131,7 +121,7 @@
             if (typeof showToast === 'function') {
                 showToast('Settings saved successfully', 'success');
             } else {
-                alert('Settings saved successfully!');
+                if (window.showAlertModal) { window.showAlertModal('Settings saved successfully!', 'Success'); }
             }
             
             await loadSettings();
@@ -141,11 +131,11 @@
             if (typeof showToast === 'function') {
                 showToast(message, 'error');
             } else {
-                alert('Error: ' + message);
+                if (window.showAlertModal) { window.showAlertModal('Error: ' + message, 'Error'); }
             }
         } finally {
             formButton.disabled = false;
-            formButton.innerHTML = '<span>Save Settings</span>';
+            formButton.innerHTML = buttonMarkup;
         }
         }
         
@@ -163,7 +153,7 @@
                     site_url: document.getElementById('site_url').value.trim(),
                     timezone: document.getElementById('timezone').value.trim() || 'UTC'
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newSiteForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -177,9 +167,11 @@
                 const data = {
                     smtp_host: document.getElementById('smtp_host').value.trim(),
                     smtp_port: parseInt(document.getElementById('smtp_port').value),
-                    from_address: document.getElementById('from_address').value.trim()
+                    from_address: document.getElementById('from_address').value.trim(),
+                    enable_email_notifications: document.getElementById('enable_email_notifications').value === '1' ? 1 : 0,
+                    enable_sms_notifications: document.getElementById('enable_sms_notifications').value === '1' ? 1 : 0
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newEmailForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -194,7 +186,7 @@
                     allow_registration: document.getElementById('allow_registration').value === '1' ? 1 : 0,
                     require_verification: document.getElementById('require_verification').value === '1' ? 1 : 0
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newAuthForm.querySelector('button[type="submit"]'));
             });
         }
         
@@ -209,7 +201,7 @@
                     ga_id: document.getElementById('ga_id').value.trim(),
                     integrations_note: document.getElementById('integrations_note').value.trim()
                 };
-                await saveSettings(data, e.submitter);
+                await saveSettings(data, e.submitter || newIntegrationsForm.querySelector('button[type="submit"]'));
             });
         }
     

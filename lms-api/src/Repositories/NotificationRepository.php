@@ -46,7 +46,7 @@ class NotificationRepository
                AND my_read.user_id = ?
             WHERE n.institution_id = ?
             AND (
-                (n.target_role IS NOT NULL AND n.target_role != '' AND n.target_role = ?)
+                (n.target_role IS NOT NULL AND n.target_role != '' AND (n.target_role = ? OR n.target_role = 'all'))
                 OR (n.user_id IS NOT NULL AND n.user_id = ?)
             )
             ORDER BY n.created_at DESC
@@ -69,7 +69,7 @@ class NotificationRepository
             FROM notifications
             WHERE institution_id = ?
             AND (
-                (target_role IS NOT NULL AND target_role != '' AND target_role = ?)
+                (target_role IS NOT NULL AND target_role != '' AND (target_role = ? OR target_role = 'all'))
                 OR (user_id IS NOT NULL AND user_id = ?)
             )
         ");
@@ -93,7 +93,7 @@ class NotificationRepository
             WHERE n.institution_id = ?
                 AND nr.notification_read_id IS NULL
                 AND (
-                    (n.target_role IS NOT NULL AND n.target_role != '' AND n.target_role = ?)
+                    (n.target_role IS NOT NULL AND n.target_role != '' AND (n.target_role = ? OR n.target_role = 'all'))
                     OR (n.user_id IS NOT NULL AND n.user_id = ?)
                 )
         ");
@@ -308,7 +308,25 @@ class NotificationRepository
         }
         $stmt->execute();
 
-        return (int) $this->db->lastInsertId();
+        $notificationId = (int) $this->db->lastInsertId();
+
+        // Best-effort email alert for event notifications, respecting global and
+        // per-user preferences. Never fail the originating action if email fails.
+        try {
+            (new \App\Services\EventEmailService())->dispatch([
+                'notification_type' => $notificationType,
+                'title' => $title,
+                'message' => $message,
+                'link' => $link,
+                'user_id' => $userId,
+                'target_role' => $targetRole,
+                'institution_id' => $institutionId,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('Notification email dispatch error: ' . $e->getMessage());
+        }
+
+        return $notificationId;
     }
 
     /**

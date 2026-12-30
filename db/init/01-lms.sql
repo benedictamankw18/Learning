@@ -23,8 +23,8 @@ SET time_zone = "+00:00";
 --
 -- Database: `lms`
 --
-CREATE DATABASE IF NOT EXISTS `lms` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `lms`;
+-- CREATE DATABASE IF NOT EXISTS `lms` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE `lms`;
 
 -- --------------------------------------------------------
 
@@ -929,6 +929,9 @@ CREATE TABLE IF NOT EXISTS `users` (
   `gender` varchar(10) DEFAULT NULL,
   `is_super_admin` tinyint(1) DEFAULT 0,
   `is_active` tinyint(1) DEFAULT 1,
+  `is_email_verified` tinyint(1) NOT NULL DEFAULT 1,
+  `email_verification_token_hash` char(64) DEFAULT NULL,
+  `email_verification_expires_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `deleted_at` datetime DEFAULT NULL,
@@ -1563,8 +1566,8 @@ CREATE TABLE IF NOT EXISTS `institution_settings` (
   `grading_system` varchar(150) DEFAULT 'percentage',
   `locale` varchar(10) DEFAULT 'en_US',
   `currency` varchar(10) DEFAULT 'GHS',
-  `date_format` varchar(20) DEFAULT 'Y-m-d',
-  `time_format` varchar(20) DEFAULT 'H:i:s',
+  `date_format` varchar(20) DEFAULT 'DD/MM/YYYY',
+  `time_format` varchar(20) DEFAULT '24',
   `allow_parent_registration` tinyint(1) DEFAULT 1,
   `allow_student_self_enrollment` tinyint(1) DEFAULT 0,
   `require_email_verification` tinyint(1) DEFAULT 1,
@@ -2035,6 +2038,7 @@ DROP TABLE IF EXISTS `password_reset_tokens`;
 CREATE TABLE IF NOT EXISTS `password_reset_tokens` (
   `token_id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
+  `token_type` varchar(30) NOT NULL DEFAULT 'password_reset',
   `token` varchar(100) NOT NULL,
   `expiry_date` datetime NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
@@ -2353,6 +2357,8 @@ CREATE TABLE IF NOT EXISTS `quiz_submission_questions` (
   `position` int(11) NOT NULL,
   `question_snapshot` json DEFAULT NULL,
   `question_version_id` int(11) DEFAULT NULL COMMENT 'Phase 1C: immutable version served for this attempt',
+  `locked_answer` text DEFAULT NULL COMMENT 'Prevent Going Back: answer captured when this question was left',
+  `answer_locked` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Prevent Going Back: whether locked_answer is authoritative',
   `created_at` datetime DEFAULT current_timestamp(),
   PRIMARY KEY (`submission_id`,`question_id`),
   KEY `idx_qsq_submission_position` (`submission_id`,`position`),
@@ -2945,5 +2951,245 @@ TRUNCATE TABLE `teachers`;
 -- Dumping data for table `teachers`
 --
 
+-- --------------------------------------------------------
+-- Additive migration schema (kept in sync with lms-api/migrations/
+-- and db/init/03, 05, 06, 07; existing databases use the standalone
+-- migration scripts instead of re-importing this dump).
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `teacher_subject_banners`
+-- Per-teacher subject banner override (add_teacher_subject_banners_table.php).
+--
+
+CREATE TABLE IF NOT EXISTS teacher_subject_banners (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  institution_id INT NOT NULL,
+  teacher_id INT NOT NULL,
+  subject_id INT NOT NULL,
+  banner_url VARCHAR(500) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_teacher_subject_banner (institution_id, teacher_id, subject_id),
+  KEY idx_tsb_subject (subject_id),
+  KEY idx_tsb_teacher (teacher_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `refresh_tokens`
+-- Refresh token rotation + revocation (03-refresh-tokens.sql).
+--
+
+CREATE TABLE IF NOT EXISTS `refresh_tokens` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `jti` char(64) NOT NULL,
+  `token_hash` char(64) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `replaced_by_jti` char(64) DEFAULT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
+  `ip_address` varchar(45) DEFAULT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_refresh_jti` (`jti`),
+  UNIQUE KEY `unique_refresh_token_hash` (`token_hash`),
+  KEY `idx_refresh_user` (`user_id`),
+  KEY `idx_refresh_expires` (`expires_at`),
+  CONSTRAINT `fk_refresh_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- User authenticator-app MFA (07-user-mfa.sql).
+--
+
+CREATE TABLE IF NOT EXISTS `user_mfa_settings` (
+  `user_id` int(11) NOT NULL,
+  `secret_ciphertext` varchar(512) DEFAULT NULL,
+  `pending_secret_ciphertext` varchar(512) DEFAULT NULL,
+  `enabled_at` datetime DEFAULT NULL,
+  `last_totp_counter` bigint(20) DEFAULT NULL,
+  `failed_login_attempts` tinyint(3) unsigned NOT NULL DEFAULT 0,
+  `locked_until` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_user_mfa_settings_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `user_mfa_recovery_codes` (
+  `recovery_code_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `code_hash` varchar(255) NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`recovery_code_id`),
+  KEY `idx_user_mfa_recovery_user_used` (`user_id`, `used_at`),
+  CONSTRAINT `fk_user_mfa_recovery_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `user_mfa_login_challenges` (
+  `challenge_hash` char(64) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `failed_attempts` tinyint(3) unsigned NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`challenge_hash`),
+  KEY `idx_user_mfa_challenge_user` (`user_id`),
+  KEY `idx_user_mfa_challenge_expiry` (`expires_at`),
+  CONSTRAINT `fk_user_mfa_challenge_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Teacher-private question bank (05-question-bank.sql).
+-- No FOREIGN KEY constraints by design: legacy quiz data may contain
+-- orphaned option rows that a strict constraint would reject.
+--
+
+CREATE TABLE IF NOT EXISTS `questions` (
+  `question_id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `owner_user_id` int(11) DEFAULT NULL COMMENT 'Private bank owner; NULL rows are hidden until the one-time migration assigns them',
+  `question_text` text NOT NULL,
+  `image_question` varchar(255) DEFAULT NULL,
+  `question_type` varchar(50) NOT NULL,
+  `points` int(11) NOT NULL DEFAULT 1,
+  `difficulty` varchar(20) DEFAULT 'medium',
+  `explanation` text DEFAULT NULL,
+  `correct_answer` varchar(500) DEFAULT NULL,
+  `is_archived` tinyint(1) NOT NULL DEFAULT 0,
+  -- Legacy Section / subject / Topic organization is retained for compatibility.
+  -- New bank UI organization uses lesson-plan course_sections.
+  `category_id` int(11) DEFAULT NULL,
+  `subject_id` int(11) DEFAULT NULL,
+  `topic_id` int(11) DEFAULT NULL,
+  `course_section_id` int(11) DEFAULT NULL,
+  -- Legacy approval columns are kept for compatibility only. The application
+  -- treats every question as private and never starts an approval workflow.
+  `visibility` enum('private','institution') NOT NULL DEFAULT 'private',
+  `approval_status` enum('draft','pending','approved','rejected') NOT NULL DEFAULT 'draft',
+  `submitted_at` datetime DEFAULT NULL,
+  `reviewed_by` int(11) DEFAULT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  `review_note` text DEFAULT NULL,
+  `forked_from_id` int(11) DEFAULT NULL,
+  `current_version_id` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`question_id`),
+  KEY `idx_questions_institution` (`institution_id`),
+  KEY `idx_questions_owner` (`owner_user_id`),
+  KEY `idx_questions_type` (`question_type`),
+  KEY `idx_questions_archived` (`is_archived`),
+  KEY `idx_questions_institution_type` (`institution_id`,`question_type`),
+  KEY `idx_questions_visibility` (`visibility`),
+  KEY `idx_questions_approval` (`approval_status`),
+  KEY `idx_questions_category` (`category_id`),
+  KEY `idx_questions_subject` (`subject_id`),
+  KEY `idx_questions_topic` (`topic_id`),
+  KEY `idx_questions_course_section` (`course_section_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `question_bank_options` (
+  `option_id` int(11) NOT NULL AUTO_INCREMENT,
+  `question_id` int(11) NOT NULL,
+  `option_label` varchar(5) NOT NULL,
+  `option_text` varchar(500) NOT NULL,
+  `is_correct` tinyint(1) DEFAULT 0,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`option_id`),
+  KEY `idx_qbo_question_id` (`question_id`),
+  KEY `idx_qbo_question_label` (`question_id`,`option_label`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `quiz_question_links` (
+  `quiz_id` int(11) NOT NULL,
+  `question_id` int(11) NOT NULL,
+  `position` int(11) NOT NULL DEFAULT 0,
+  `points_override` int(11) DEFAULT NULL COMMENT 'NULL uses questions.points',
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`quiz_id`,`question_id`),
+  KEY `idx_qql_quiz_position` (`quiz_id`,`position`),
+  KEY `idx_qql_question_id` (`question_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Teacher-private question bank taxonomy and immutable versions
+-- (06-question-bank-metadata.sql).
+--
+
+CREATE TABLE IF NOT EXISTS `question_categories` (
+  `category_id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `owner_user_id` int(11) NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `parent_id` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`category_id`),
+  UNIQUE KEY `uq_qcategory_owner_name` (`institution_id`,`owner_user_id`,`name`),
+  KEY `idx_qcategory_institution` (`institution_id`),
+  KEY `idx_qcategory_owner` (`owner_user_id`),
+  KEY `idx_qcategory_parent` (`parent_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `question_topics` (
+  `topic_id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `owner_user_id` int(11) NOT NULL,
+  `subject_id` int(11) DEFAULT NULL,
+  `name` varchar(150) NOT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`topic_id`),
+  UNIQUE KEY `uq_qtopic_owner_scope` (`institution_id`,`owner_user_id`,`subject_id`,`name`),
+  KEY `idx_qtopic_institution` (`institution_id`),
+  KEY `idx_qtopic_owner` (`owner_user_id`),
+  KEY `idx_qtopic_subject` (`subject_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `question_versions` (
+  `version_id` int(11) NOT NULL AUTO_INCREMENT,
+  `question_id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `version_number` int(11) NOT NULL,
+  `content_json` json NOT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`version_id`),
+  UNIQUE KEY `uq_question_version_number` (`question_id`,`version_number`),
+  KEY `idx_qversion_question` (`question_id`),
+  KEY `idx_qversion_institution` (`institution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Table structure for table `user_notification_preferences`
+-- Per-user email / desktop / event notification toggles (create_user_notification_preferences_table.php).
+--
+
+CREATE TABLE IF NOT EXISTS `user_notification_preferences` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `email_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `desktop_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `assignment_submissions` tinyint(1) NOT NULL DEFAULT 1,
+  `attendance_reminders` tinyint(1) NOT NULL DEFAULT 1,
+  `grade_updates` tinyint(1) NOT NULL DEFAULT 1,
+  `schedule_changes` tinyint(1) NOT NULL DEFAULT 1,
+  `assessment_reminders` tinyint(1) NOT NULL DEFAULT 1,
+  `announcements` tinyint(1) NOT NULL DEFAULT 1,
+  `sms_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `system_maintenance` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_user_notification_prefs_user` (`user_id`),
+  CONSTRAINT `fk_user_notification_prefs_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

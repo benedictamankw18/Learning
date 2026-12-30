@@ -57,9 +57,11 @@ WORKDIR /var/www/html
 
 COPY . .
 
-RUN mkdir -p /var/www/html/uploads /var/www/html/logs /var/www/html/material-preview-cache \
+RUN mkdir -p /var/www/html/uploads /var/www/html/logs /var/www/html/material-preview-cache /var/www/html/database-backups \
     && chown -R www-data:www-data /var/www/html/uploads /var/www/html/logs /var/www/html/material-preview-cache \
+    && chown -R www-data:www-data /var/www/html/database-backups \
     && chmod -R 755 /var/www/html/public /var/www/html/uploads \
-    && chmod 750 /var/www/html/material-preview-cache
+    && chmod 750 /var/www/html/material-preview-cache \
+    && chmod 700 /var/www/html/database-backups
 
 EXPOSE 80

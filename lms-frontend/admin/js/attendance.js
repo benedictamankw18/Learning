@@ -30,6 +30,8 @@
         const tbody = document.getElementById('attendanceTableBody');
         if (!tbody) return;
 
+        S.currentPage = 1;
+        S.pageSize = getAdminItemsPerPage();
         S.lastPeriodStatsKey = '';
         bindEvents();
         initNotifyMode();

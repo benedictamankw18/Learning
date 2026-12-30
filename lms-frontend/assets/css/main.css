@@ -12,11 +12,13 @@
     --primary-dark: #005232;
     --primary-light: #008c54;
     --primary-hover: #00804b;
+    --primary-rgb: 0, 106, 63;
     
     /* Secondary Colors - Gold */
     --secondary: #d4af37;
     --secondary-dark: #b8992f;
     --secondary-light: #e0c560;
+    --secondary-rgb: 212, 175, 55;
     
     /* Accent Colors */
     --accent: #3090cf;
@@ -304,9 +306,12 @@ input[type="email"],
 input[type="password"],
 input[type="number"],
 input[type="date"],
-input[type="time"],
+input[type="time"], 
+input[type="tel"], 
+input[type="url"], 
+input[type="search"] ,
 select,
-textarea {
+textarea{
     width: 100%;
     padding: 0.75rem 1rem;
     font-size: 1rem;
@@ -316,6 +321,7 @@ textarea {
     border: 2px solid var(--border-color);
     border-radius: var(--border-radius-sm);
     transition: all var(--transition-base);
+    /* padding: 10px; */
 }
 
 input:focus,

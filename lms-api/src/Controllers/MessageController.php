@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Repositories\MessageRepository;
 use App\Repositories\InstitutionRepository;
+use App\Repositories\NotificationRepository;
 use App\Utils\Response;
 use App\Utils\Validator;
 use App\Utils\UuidHelper;
@@ -12,11 +13,13 @@ class MessageController
 {
     private $repo;
     private InstitutionRepository $institutionRepo;
+    private NotificationRepository $notificationRepo;
 
     public function __construct()
     {
         $this->repo = new MessageRepository();
         $this->institutionRepo = new InstitutionRepository();
+        $this->notificationRepo = new NotificationRepository();
     }
 
     private function ensureMessagingEnabled(array $user): bool
@@ -143,6 +146,25 @@ class MessageController
         $messageId = $this->repo->send($data);
 
         if ($messageId) {
+            try {
+                $subject = trim((string) ($data['subject'] ?? ''));
+                $senderName = trim((string) (($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')))
+                    ?: (string) ($user['username'] ?? 'A user');
+                $preview = trim((string) $data['message_text']);
+                $preview = mb_substr($preview, 0, 240);
+                $this->notificationRepo->create([
+                    'sender_id' => (int) ($user['user_id'] ?? 0) ?: null,
+                    'institution_id' => (int) ($user['institution_id'] ?? 1),
+                    'user_id' => (int) $data['receiver_id'],
+                    'title' => $subject !== '' ? $subject : 'New message from ' . $senderName,
+                    'message' => $preview,
+                    'notification_type' => 'message_received',
+                    'link' => '/messages',
+                ]);
+            } catch (\Throwable $error) {
+                error_log('MessageController::send notification error: ' . $error->getMessage());
+            }
+
             Response::success([
                 'message' => 'Message sent successfully',
                 'message_id' => $messageId

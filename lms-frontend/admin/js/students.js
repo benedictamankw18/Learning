@@ -31,6 +31,8 @@
     });
 
     function initStudentsPage() {
+        S.page = 1;
+        S.limit = getAdminItemsPerPage();
         setupEventListeners();
         loadFilterOptions();
         loadStudents().then(() => {

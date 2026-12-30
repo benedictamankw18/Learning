@@ -1,0 +1,116 @@
+<style>
+  .subscriptions-page { padding: 1.5rem; color: #0f172a; }
+  .subs-header, .subs-toolbar, .subs-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  .subs-header { margin-bottom: 1rem; }
+  .subs-header h2 { margin: 0; font-size: 1.35rem; }
+  .subs-header p { margin: .25rem 0 0; color: #64748b; font-size: .9rem; }
+  .subs-stats, .subs-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+  .subs-card, .subs-panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; }
+  .subs-card { padding: .85rem 1rem; }
+  .subs-card-label { color: #64748b; font-size: .8rem; }
+  .subs-card-value { font-size: 1.35rem; font-weight: 700; margin-top: .2rem; }
+  .subs-toolbar { padding: .85rem; border-bottom: 1px solid #e2e8f0; }
+  .subs-toolbar input, .subs-toolbar select, .subs-dialog input, .subs-dialog select { min-height: 38px; border: 1px solid #cbd5e1; border-radius: 6px; padding: .45rem .65rem; }
+  .subs-toolbar input { min-width: 220px; }
+  .subs-table-wrap { overflow-x: auto; }
+  .subs-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+  .subs-table th, .subs-table td { text-align: left; padding: .7rem .75rem; border-bottom: 1px solid #f1f5f9; font-size: .85rem; }
+  .subs-table th { background: #f8fafc; color: #64748b; font-size: .75rem; text-transform: uppercase; }
+  .subs-actions { display: flex; gap: .4rem; white-space: nowrap; }
+  .subs-badge { display: inline-block; border-radius: 999px; padding: .2rem .55rem; background: #e2e8f0; font-size: .75rem; text-transform: capitalize; }
+  .subs-badge.active { background: #dcfce7; color: #166534; }
+  .subs-badge.expiring_soon { background: #fef3c7; color: #92400e; }
+  .subs-badge.expired, .subs-badge.inactive { background: #fee2e2; color: #991b1b; }
+  .subs-badge.suspended { background: #ede9fe; color: #5b21b6; }
+  .subs-message { padding: 1.25rem; color: #64748b; text-align: center; }
+  .subs-message.error { color: #b91c1c; }
+  .subs-pagination { padding: .75rem; color: #64748b; font-size: .85rem; }
+  .subs-plans { margin-top: 1.25rem; }
+  .subs-plan { padding: 1rem; }
+  .subs-plan h3 { margin: 0 0 .35rem; }
+  .subs-plan p { color: #64748b; margin: .25rem 0; font-size: .85rem; }
+  .subs-dialog { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0; max-height: calc(100vh - 2rem); overflow-y: auto; border: 0; border-radius: 12px; width: min(520px, calc(100% - 2rem)); padding: 0; box-shadow: 0 20px 50px #0f172a33; }
+  .subs-dialog::backdrop { background: #0f172a88; }
+  .subs-dialog form { padding: 1.25rem; }
+  .subs-dialog h3 { margin: 0 0 1rem; }
+  .subs-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .subs-field { display: flex; flex-direction: column; gap: .3rem; font-size: .82rem; }
+  .subs-code-control { display: flex; gap: .4rem; }
+  .subs-code-control input { min-width: 0; flex: 1; }
+  .subs-code-status { min-height: 1em; margin: 0; font-size: .75rem; }
+  .subs-code-status.error { color: #b91c1c; }
+  .subs-code-status.success { color: #15803d; }
+  .subs-field.full { grid-column: 1 / -1; }
+  .subs-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+  @media (max-width: 600px) { .subscriptions-page { padding: .85rem; } .subs-form-grid { grid-template-columns: 1fr; } .subs-field.full { grid-column: auto; } }
+</style>
+
+<section id="subscriptionsPage" class="subscriptions-page">
+  <div class="subs-header">
+    <div><h2>Subscription Management</h2><p>Manage institution plans and access periods. Billing and checkout are not enabled.</p></div>
+    <button class="btn btn-primary" id="subsCreateBtn"><i class="fas fa-plus"></i> Create subscription</button>
+  </div>
+
+  <div id="subsStats" class="subs-stats"><div class="subs-card"><div class="subs-card-label">Loading subscription statistics…</div></div></div>
+
+  <article class="subs-panel">
+    <div class="subs-toolbar">
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+        <input id="subsSearch" type="search" placeholder="Search institution name or code" aria-label="Search subscriptions">
+        <select id="subsStatus" aria-label="Filter by status">
+          <option value="">All statuses</option><option value="active">Active</option><option value="expiring_soon">Expiring soon</option>
+          <option value="expired">Expired</option><option value="inactive">Inactive / cancelled</option><option value="suspended">Suspended</option>
+        </select>
+        <button class="btn btn-outline btn-sm" id="subsClearInstitution" hidden>Clear institution filter</button>
+      </div>
+      <button class="btn btn-outline btn-sm" id="subsRefreshBtn"><i class="fas fa-sync-alt"></i> Refresh</button>
+    </div>
+    <div class="subs-table-wrap">
+      <table class="subs-table">
+        <thead><tr><th>Institution</th><th>Plan</th><th>Status</th><th>Expires</th><th>Limits</th><th>Actions</th></tr></thead>
+        <tbody id="subsRows"><tr><td colspan="6" class="subs-message">Loading subscriptions…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="subs-pagination">
+      <span id="subsPageSummary">Loading…</span>
+      <div><button class="btn btn-outline btn-sm" id="subsPrev">Previous</button> <button class="btn btn-outline btn-sm" id="subsNext">Next</button></div>
+    </div>
+  </article>
+
+  <h3 style="margin:1.4rem 0 .65rem;">Available plans</h3>
+  <div id="subsPlans" class="subs-plans"><div class="subs-panel subs-message">Loading plans…</div></div>
+
+  <dialog id="subsDialog" class="subs-dialog">
+    <form id="subsForm">
+      <h3 id="subsDialogTitle">Create subscription</h3>
+      <input type="hidden" name="institution_id">
+      <div id="subsInstitutionFields" class="subs-form-grid">
+        <label class="subs-field">Institution code
+          <span class="subs-code-control">
+            <input name="institution_code" maxlength="20" required>
+            <button type="button" class="btn btn-outline btn-sm" id="subsVerifyCodeBtn">Verify</button>
+          </span>
+          <span class="subs-code-status" id="subsCodeStatus" aria-live="polite"></span>
+        </label>
+        <label class="subs-field">Institution name<input name="institution_name" maxlength="200" required></label>
+        <label class="subs-field">Institution type
+          <select name="institution_type" required>
+            <option value="">Select type</option>
+            <option value="public">Public</option>
+            <option value="private">Private</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="subs-field">Email<input name="email" type="email"></label>
+      </div>
+      <div class="subs-form-grid" style="margin-top:.75rem;">
+        <label class="subs-field">Plan<select name="subscription_plan" required></select></label>
+        <label class="subs-field">Expiration date<input name="subscription_expires_at" type="date" required></label>
+        <label class="subs-field subs-status-field">Institution status<select name="status"><option value="active">Active</option><option value="inactive">Inactive / cancelled</option><option value="suspended">Suspended</option></select></label>
+      </div>
+      <input type="hidden" name="max_students"><input type="hidden" name="max_teachers">
+      <p class="subs-message" id="subsFormError" role="alert" hidden></p>
+      <div class="subs-dialog-actions"><button type="button" class="btn btn-outline" id="subsDialogCancel">Cancel</button><button type="submit" class="btn btn-primary" id="subsSubmit">Save</button></div>
+    </form>
+  </dialog>
+</section>
