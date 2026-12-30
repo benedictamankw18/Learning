@@ -143,9 +143,15 @@ function resolveMaterialUploadUrl(rawPath) {
 const API_ENDPOINTS = {
     // Authentication
     AUTH_LOGIN: '/api/auth/login',
+    AUTH_MFA_LOGIN: '/api/auth/login/2fa',
     AUTH_LOGOUT: '/api/auth/logout',
     AUTH_REFRESH: '/api/auth/refresh',
     AUTH_ME: '/api/auth/me',
+    AUTH_MFA_STATUS: '/api/auth/mfa/status',
+    AUTH_MFA_SETUP: '/api/auth/mfa/setup',
+    AUTH_MFA_CONFIRM: '/api/auth/mfa/confirm',
+    AUTH_MFA_RECOVERY_CODES: '/api/auth/mfa/recovery-codes',
+    AUTH_MFA_DISABLE: '/api/auth/mfa/disable',
     AUTH_REGISTER: '/api/auth/register',
     AUTH_REGISTER_OPTIONS: '/api/auth/register/options',
     AUTH_VERIFY_EMAIL: '/api/auth/verify-email',

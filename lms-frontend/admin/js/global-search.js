@@ -372,6 +372,15 @@
   }
 
   function getInstitutionId() {
+    var currentUser = (typeof Auth !== 'undefined' && Auth && typeof Auth.getUser === 'function')
+      ? Auth.getUser()
+      : null;
+    if (currentUser) {
+      return currentUser.institution_id
+        || localStorage.getItem('superadmin.institutions.selectedInstitutionId')
+        || '';
+    }
+
     try {
       var u = JSON.parse(localStorage.getItem('lms_user_data') || 'null') || {};
       if (u.institution_id) return u.institution_id;

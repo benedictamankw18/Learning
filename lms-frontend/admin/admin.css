@@ -6443,6 +6443,47 @@ span.act-to {
   margin: 0;
 }
 
+.mfa-action-panel {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0 1.25rem 1rem;
+  padding: 1rem;
+  background: var(--hover-bg, #f8fafc);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+}
+
+.mfa-section [hidden] {
+  display: none !important;
+}
+
+.mfa-secret {
+  display: block;
+  padding: 0.75rem;
+  overflow-wrap: anywhere;
+  background: #fff;
+  border: 1px dashed var(--border-color, #cbd5e1);
+  border-radius: 6px;
+  font-family: monospace;
+  letter-spacing: 0.08em;
+}
+
+.mfa-qr-code {
+  display: block;
+  width: 220px;
+  height: 220px;
+  padding: 8px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+
+.mfa-qr-error {
+  color: #b45309;
+}
+
 /* Backup codes */
 .bcs-header {
   display: flex;
@@ -6475,6 +6516,28 @@ span.act-to {
   color: var(--text-primary, #1e293b);
   text-align: center;
   letter-spacing: 0.05em;
+}
+
+.mfa-recovery-view {
+  padding: 0 1.25rem 1.25rem;
+}
+
+.mfa-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mfa-recovery-warning {
+  color: #b45309;
+  font-weight: 600;
+}
+
+#mfaRecoveryCodeList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 0.75rem;
 }
 
 /* Preferences */

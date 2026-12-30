@@ -162,7 +162,7 @@
     if (typeof API_ENDPOINTS !== 'undefined' && typeof API_ENDPOINTS.TEACHER_COURSES === 'function') {
       return API_ENDPOINTS.TEACHER_COURSES(uuid);
     }
-    return '/teachers/' + uuid + '/courses';
+    return '/api/teachers/' + uuid + '/courses';
   }
 
   function setCourseDependentUiState(hasCourses) {
@@ -194,7 +194,7 @@
 
   async function fetchSectionsByCourse(courseId) {
     try {
-      const res = await API.get('/courses/' + courseId + '/sections');
+      const res = await API.get('/api/courses/' + courseId + '/sections');
       return asArray(res?.data || res);
     } catch (_) {
       const fallback = await CourseContentAPI.getSections(courseId);
@@ -429,7 +429,7 @@
     if (!materialsSelect) return;
 
     try {
-      const res = await API.get('/class-subjects/' + courseId + '/materials');
+      const res = await API.get('/api/class-subjects/' + courseId + '/materials');
       const materials = asArray(res?.data || res);
       materialsSelect.innerHTML = '';
 
@@ -471,7 +471,7 @@
       return;
     }
 
-    const res = await API.get('/courses/' + courseId + '/lesson-plans', { course_id: courseId });
+    const res = await API.get('/api/courses/' + courseId + '/lesson-plans', { course_id: courseId });
     S.lessonPlans = asArray(res?.data || res);
 
     await populateSectionFilter(courseId);
@@ -565,7 +565,7 @@
   }
 
   async function openEditModal(id) {
-    const res = await API.get('/lesson-plans/' + id);
+    const res = await API.get('/api/lesson-plans/' + id);
     const lp = res?.data || res;
     if (!lp || !lp.lesson_plan_id) {
       toast('Failed to load lesson plan.', 'error');
@@ -667,10 +667,10 @@
     };
 
     if (S.currentEditId) {
-      await API.put('/lesson-plans/' + S.currentEditId, payload);
+      await API.put('/api/lesson-plans/' + S.currentEditId, payload);
       toast('Lesson plan updated successfully.', 'success');
     } else {
-      await API.post('/lesson-plans', payload);
+      await API.post('/api/lesson-plans', payload);
       toast('Lesson plan created successfully.', 'success');
     }
 
@@ -682,7 +682,7 @@
     const ok = await confirmPopup('Are you sure you want to delete this lesson plan?', 'Delete Lesson Plan');
     if (!ok) return;
 
-    await API.delete('/lesson-plans/' + id);
+    await API.delete('/api/lesson-plans/' + id);
     toast('Lesson plan deleted successfully.', 'success');
     await loadLessonPlans();
   }
@@ -791,10 +791,10 @@
     };
 
     if (S.editingSectionId) {
-      await API.put('/courses/' + courseId + '/sections/' + S.editingSectionId, payload);
+      await API.put('/api/courses/' + courseId + '/sections/' + S.editingSectionId, payload);
       toast('Topic updated successfully.', 'success');
     } else {
-      await API.post('/courses/' + courseId + '/sections', payload);
+      await API.post('/api/courses/' + courseId + '/sections', payload);
       toast('Topic created successfully.', 'success');
     }
 
@@ -812,7 +812,7 @@
     const ok = await confirmPopup('Delete this Topic / Unit / Week?', 'Delete Topic');
     if (!ok) return;
 
-    await API.delete('/courses/' + courseId + '/sections/' + sectionId);
+    await API.delete('/api/courses/' + courseId + '/sections/' + sectionId);
     toast('Topic deleted successfully.', 'success');
 
     await refreshSectionsForCourse(courseId);
@@ -1098,7 +1098,7 @@
   }
 
   async function exportLessonPlanById(id) {
-    const response = await API.get('/lesson-plans/' + id);
+    const response = await API.get('/api/lesson-plans/' + id);
     const plan = response?.data || response;
     if (!plan || !plan.lesson_plan_id) {
       toast('Unable to export this lesson plan right now.', 'error');

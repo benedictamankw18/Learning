@@ -9,7 +9,7 @@
     });
 
     function initPage() {
-        S.editingId = null; S.page = 1; S.limit = 20;
+        S.editingId = null; S.page = 1; S.limit = getAdminItemsPerPage();
         setupListeners(); loadYears();
     }
 

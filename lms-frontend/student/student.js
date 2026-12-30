@@ -55,6 +55,7 @@ function initDashboard() {
                 if (userInitials) userInitials.style.display = 'none';
             };
             if (user.profile_photo) {
+                avatarImg.dataset.userPhoto = '1';
                 const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
                 const photoUrl = /^https?:\/\//i.test(user.profile_photo) ? user.profile_photo : (base + (user.profile_photo.startsWith('/') ? '' : '/') + user.profile_photo);
                 avatarImg.src = photoUrl;

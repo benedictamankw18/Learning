@@ -26,6 +26,12 @@ test('Site settings form loads and persists the configured values', function () 
     assertContains('smtp_host: document.getElementById', $script);
     assertContains('smtp_port: parseInt', $script);
     assertContains('from_address: document.getElementById', $script);
+    assertContains('id="enable_email_notifications"', $html);
+    assertContains('id="enable_sms_notifications"', $html);
+    assertContains('enable_email_notifications: document.getElementById', $script);
+    assertContains('enable_sms_notifications: document.getElementById', $script);
+    assertContains("['enable_email_notifications', 'enable_sms_notifications']", $controller);
+    assertContains('Choose either enabled or disabled', $controller);
     assertContains('SystemSettingsRepository())->getSettings()', file_get_contents(__DIR__ . '/../src/Services/EmailService.php'));
     assertContains("\$settings['smtp_host']", file_get_contents(__DIR__ . '/../src/Services/EmailService.php'));
     assertContains("\$settings['smtp_port']", file_get_contents(__DIR__ . '/../src/Services/EmailService.php'));

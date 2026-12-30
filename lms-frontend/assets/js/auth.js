@@ -161,54 +161,17 @@ class AuthService {
             
             const response = await AuthAPI.login(credentials);
 
-            logger.auth('Login API Response received', response);
-            logger.debug('AUTH', 'Response data structure', response.data);
-            logger.info('AUTH', 'Access Token: ' + (response.data?.access_token ? 'Present' : 'MISSING'));
-            logger.info('AUTH', 'Refresh Token: ' + (response.data?.refresh_token ? 'Present' : 'MISSING'));
-            logger.debug('AUTH', 'User data received', response.data?.user);
-            logger.info('AUTH', 'Remember Me: ' + remember);
-
-            if (response.success && response.data) {
-                // Save tokens
-                logger.storage('Saving access token to sessionStorage');
-                this.saveToken(response.data.access_token, remember);
-                
-                if (response.data.refresh_token) {
-                    logger.storage('Saving refresh token to sessionStorage');
-                    this.saveRefreshToken(response.data.refresh_token);
-                } else {
-                    logger.warning('AUTH', 'No refresh token provided by API');
-                }
-
-                // Save user data
-                logger.storage('Saving user data to sessionStorage', response.data.user);
-                this.saveUser(response.data.user, remember);
-
-                // Verify via in-memory state (no extra storage reads needed)
-                const accessTokenSaved = !!this._inMemoryToken;
-                const userDataSaved    = !!this._inMemoryUser;
-
-                logger.success('AUTH', 'Access Token saved: ' + accessTokenSaved);
-                logger.success('AUTH', 'User Data saved: '    + userDataSaved);
-
-                if (!accessTokenSaved || !userDataSaved) {
-                    logger.error('AUTH', 'CRITICAL: Some data failed to save to storage!', {
-                        accessTokenSaved,
-                        userDataSaved
-                    });
-                }
-
-                logger.success('AUTH', 'Login successful', { username: response.data.user.username, role: response.data.user.role });
-
+            if (response.success && response.data?.requires_mfa) {
+                logger.auth('Login requires authenticator verification');
                 return {
-                    success: true,
-                    user: response.data.user,
-                    message: response.message || 'Login successful',
+                    success: false,
+                    requiresMfa: true,
+                    challengeToken: response.data.challenge_token,
+                    message: response.message || 'Authenticator verification required',
                 };
-            } else {
-                logger.error('AUTH', 'Login failed - Invalid response', { response });
-                throw new Error(response.message || 'Login failed');
             }
+
+            return this._storeLoginResponse(response, remember);
         } catch (error) {
             // Better error messages for debugging
             logger.error('AUTH', 'Login error caught', { error: error.message, stack: error.stack });
@@ -224,6 +187,50 @@ class AuthService {
             logger.error('AUTH', 'Login failed with error: ' + error.message);
             throw new Error(error.message || 'Login failed');
         }
+    }
+
+    async completeMfaLogin(challengeToken, code, remember = false) {
+        try {
+            const response = await AuthAPI.completeMfaLogin({
+                challenge_token: challengeToken,
+                code,
+            });
+            return this._storeLoginResponse(response, remember);
+        } catch (error) {
+            logger.error('AUTH', 'Authenticator verification failed', { error: error.message });
+            throw new Error(error.message || 'Authenticator verification failed');
+        }
+    }
+
+    _storeLoginResponse(response, remember) {
+        if (!response.success || !response.data || !response.data.access_token || !response.data.user) {
+            logger.error('AUTH', 'Login failed - Invalid response');
+            throw new Error(response.message || 'Login failed');
+        }
+
+        const data = response.data;
+        this.saveToken(data.access_token, remember);
+        if (data.refresh_token) {
+            this.saveRefreshToken(data.refresh_token);
+        } else {
+            logger.warning('AUTH', 'No refresh token provided by API');
+        }
+        this.saveUser(data.user, remember);
+
+        if (!this._inMemoryToken || !this._inMemoryUser) {
+            logger.error('AUTH', 'Login state failed to persist');
+            throw new Error('Unable to save login session');
+        }
+
+        logger.success('AUTH', 'Login successful', {
+            username: data.user.username,
+            role: data.user.role,
+        });
+        return {
+            success: true,
+            user: data.user,
+            message: response.message || 'Login successful',
+        };
     }
 
     /**

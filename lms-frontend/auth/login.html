@@ -54,6 +54,7 @@
 
             <!-- Login Form -->
             <form id="loginForm" class="login-form">
+                <div id="credentialsFields">
                 <div class="form-group">
                     <label for="login">
                         <i class="fas fa-user"></i>
@@ -87,6 +88,26 @@
                             <i class="fas fa-eye"></i>
                         </button>
                     </div>
+                </div>
+                </div>
+
+                <div id="mfaChallengeFields" hidden>
+                    <div class="form-group">
+                        <label for="mfaCode">
+                            <i class="fas fa-shield-alt"></i>
+                            Authenticator or recovery code
+                        </label>
+                        <input
+                            type="text"
+                            id="mfaCode"
+                            name="mfa_code"
+                            placeholder="Enter your verification code"
+                            autocomplete="one-time-code"
+                            autocapitalize="characters"
+                            disabled
+                        >
+                    </div>
+                    <button type="button" class="btn btn-link" id="mfaBackBtn">Back to sign in</button>
                 </div>
 
                 <div class="form-options">

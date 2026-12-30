@@ -385,6 +385,7 @@ Only `APP_ENV` and `API_BASE_URL` are written to `assets/js/env.js` by the gener
 - **Schema:** `db/init/01-lms.sql` — creates 71 core tables with `CREATE TABLE IF NOT EXISTS`, foreign keys, and indexes.
 - **Seed data:** `db/init/02-insert.sql` — roles, permissions, users, and demo records.
 - **Question bank:** `db/init/05-question-bank.sql` and `db/init/06-question-bank-metadata.sql` define the teacher-private bank; `lms-api/migrations/scope_question_bank_to_teachers.php` is the one-time ownership normalization (legacy ownerless rows go to user 11). No API reassigns ownership.
+- **Authenticator MFA:** `db/init/07-user-mfa.sql` creates the MFA tables for fresh databases. For existing Docker databases, configure a separate, stable `MFA_ENCRYPTION_KEY` and follow the rebuild/migration steps in [`docs/deployment/operations.md`](docs/deployment/operations.md).
 - **Migrations:** `lms-api/migrations/*.php` — standalone scripts. They are not run automatically; run them individually from `lms-api/`:
 
 ```bash

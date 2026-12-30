@@ -3,6 +3,9 @@
    Handle login form and quick login buttons
 ============================================ */
 
+let pendingMfaChallenge = null;
+let pendingMfaRemember = false;
+
 // Prevent authenticated users from accessing login page
 document.addEventListener('DOMContentLoaded', () => {
     Auth.preventAuthAccess();
@@ -36,6 +39,9 @@ function initLoginPage() {
     if (togglePasswordBtn) {
         togglePasswordBtn.addEventListener('click', togglePasswordVisibility);
     }
+
+    const mfaBackBtn = document.getElementById('mfaBackBtn');
+    if (mfaBackBtn) mfaBackBtn.addEventListener('click', resetMfaChallenge);
 
     // Setup quick login buttons
     setupQuickLoginButtons();
@@ -72,15 +78,16 @@ async function handleLogin(event) {
     const loginInput = document.getElementById('login');
     const passwordInput = document.getElementById('password');
     const rememberCheckbox = document.getElementById('rememberMe');
-    const loginBtn = document.getElementById('loginBtn');
 
     // Get form values
     const login = loginInput.value.trim();
     const password = passwordInput.value;
-    const remember = rememberCheckbox ? rememberCheckbox.checked : false;
+    const remember = pendingMfaChallenge
+        ? pendingMfaRemember
+        : (rememberCheckbox ? rememberCheckbox.checked : false);
 
     // Validate inputs
-    if (!login || !password) {
+    if (!pendingMfaChallenge && (!login || !password)) {
         showAlert('Please enter both login and password', ALERT_TYPES.ERROR);
         return;
     }
@@ -89,29 +96,77 @@ async function handleLogin(event) {
     setLoginButtonLoading(true);
 
     try {
-        // Attempt login
-        const result = await Auth.login({ login, password }, remember);
-
-        // Save remembered login if checkbox is checked
-        if (remember) {
-            localStorage.setItem('lms_remembered_login', login);
+        let result;
+        if (pendingMfaChallenge) {
+            const codeInput = document.getElementById('mfaCode');
+            const code = codeInput ? codeInput.value.trim() : '';
+            if (!code) {
+                setLoginButtonLoading(false);
+                showAlert('Enter an authenticator or recovery code', ALERT_TYPES.ERROR);
+                return;
+            }
+            result = await Auth.completeMfaLogin(pendingMfaChallenge, code, remember);
+            pendingMfaChallenge = null;
         } else {
-            localStorage.removeItem('lms_remembered_login');
+            result = await Auth.login({ login, password }, remember);
+            if (result.requiresMfa) {
+                enterMfaChallenge(result, remember);
+                return;
+            }
         }
 
-        // Show success message
-        showAlert(result.message || 'Login successful!', ALERT_TYPES.SUCCESS);
-
-        // Redirect to dashboard after short delay
-        setTimeout(() => {
-            Auth.redirectToDashboard(result.user.role);
-        }, 800);
+        finishLogin(result, login, remember);
 
     } catch (error) {
         console.warn('Login issue:', error);
         showAlert(error.message || 'Login failed. Please try again.', ALERT_TYPES.ERROR);
         setLoginButtonLoading(false);
     }
+}
+
+function enterMfaChallenge(result, remember) {
+    pendingMfaChallenge = result.challengeToken;
+    pendingMfaRemember = remember;
+    document.getElementById('credentialsFields').hidden = true;
+    document.querySelector('.form-options').hidden = true;
+    document.getElementById('mfaChallengeFields').hidden = false;
+    document.getElementById('login').disabled = true;
+    document.getElementById('password').disabled = true;
+    const codeInput = document.getElementById('mfaCode');
+    codeInput.disabled = false;
+    codeInput.required = true;
+    codeInput.focus();
+    document.querySelector('#loginBtn .btn-txt').textContent = 'Verify & Sign In';
+    setLoginButtonLoading(false);
+    showAlert('Enter a code from your authenticator app or use a recovery code.', ALERT_TYPES.INFO);
+}
+
+function resetMfaChallenge() {
+    pendingMfaChallenge = null;
+    pendingMfaRemember = false;
+    document.getElementById('credentialsFields').hidden = false;
+    document.querySelector('.form-options').hidden = false;
+    document.getElementById('mfaChallengeFields').hidden = true;
+    document.getElementById('login').disabled = false;
+    document.getElementById('password').disabled = false;
+    const codeInput = document.getElementById('mfaCode');
+    codeInput.value = '';
+    codeInput.required = false;
+    codeInput.disabled = true;
+    document.querySelector('#loginBtn .btn-txt').textContent = 'Sign In';
+}
+
+function finishLogin(result, login, remember) {
+    if (remember) {
+        localStorage.setItem('lms_remembered_login', login);
+    } else {
+        localStorage.removeItem('lms_remembered_login');
+    }
+
+    showAlert(result.message || 'Login successful!', ALERT_TYPES.SUCCESS);
+    setTimeout(() => {
+        Auth.redirectToDashboard(result.user.role);
+    }, 800);
 }
 
 /**
@@ -164,6 +219,10 @@ async function handleQuickLogin(role) {
     try {
         // Attempt login
         const result = await Auth.login(credentials, false);
+        if (result.requiresMfa) {
+            enterMfaChallenge(result, false);
+            return;
+        }
 
         // Show success message
         showAlert(`Logged in as ${role}!`, ALERT_TYPES.SUCCESS);

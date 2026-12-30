@@ -7,6 +7,7 @@ return [
     // Public parent/student self-registration is enabled only when the target
     // institution's feature setting allows the requested role.
     'POST /auth/login' => ['controller' => 'AuthController', 'method' => 'login', 'auth' => false],
+    'POST /auth/login/2fa' => ['controller' => 'AuthController', 'method' => 'completeMfaLogin', 'auth' => false],
     'POST /auth/register/options' => ['controller' => 'AuthController', 'method' => 'registrationOptions', 'auth' => false],
     'POST /auth/register' => ['controller' => 'AuthController', 'method' => 'register', 'auth' => false],
     'POST /auth/verify-email' => ['controller' => 'AuthController', 'method' => 'verifyEmail', 'auth' => false],
@@ -20,6 +21,11 @@ return [
 
     // Auth routes (Protected)
     'GET /auth/me' => ['controller' => 'AuthController', 'method' => 'me', 'auth' => true],
+    'GET /auth/mfa/status' => ['controller' => 'AuthController', 'method' => 'mfaStatus', 'auth' => true],
+    'POST /auth/mfa/setup' => ['controller' => 'AuthController', 'method' => 'beginMfaSetup', 'auth' => true],
+    'POST /auth/mfa/confirm' => ['controller' => 'AuthController', 'method' => 'confirmMfaSetup', 'auth' => true],
+    'POST /auth/mfa/recovery-codes' => ['controller' => 'AuthController', 'method' => 'regenerateMfaRecoveryCodes', 'auth' => true],
+    'POST /auth/mfa/disable' => ['controller' => 'AuthController', 'method' => 'disableMfa', 'auth' => true],
     'POST /auth/logout' => ['controller' => 'AuthController', 'method' => 'logout', 'auth' => false],
     'POST /auth/change-password' => ['controller' => 'AuthController', 'method' => 'changePassword', 'auth' => true],
     'GET /auth/sessions' => ['controller' => 'AuthController', 'method' => 'getSessions', 'auth' => true],

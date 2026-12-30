@@ -184,14 +184,20 @@ function capitalize(word) {
     // Profile photo
     if (u.profile_photo) {
       const img = document.getElementById('profileImage');
-      if (img) img.src = (API_BASE_URL || '') + u.profile_photo;
+      if (img) {
+        img.dataset.userPhoto = '1';
+        img.src = (API_BASE_URL || '') + u.profile_photo;
+      }
     } else {
       // Fallback to localStorage cached URL
       try {
         const cached = localStorage.getItem(`lms_photo_${u.uuid}`);
         if (cached) {
           const img = document.getElementById('profileImage');
-          if (img) img.src = cached;
+          if (img) {
+            img.dataset.userPhoto = '1';
+            img.src = cached;
+          }
         }
       } catch (_) {}
     }
@@ -311,7 +317,10 @@ function capitalize(word) {
         const reader = new FileReader();
         reader.onload = ev => {
           const img = document.getElementById('profileImage');
-          if (img) img.src = ev.target.result;
+          if (img) {
+            img.dataset.userPhoto = '1';
+            img.src = ev.target.result;
+          }
         };
         reader.readAsDataURL(file);
         // Upload in background
@@ -351,7 +360,12 @@ function capitalize(word) {
           const headerInitials = document.getElementById('userInitials');
           const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
           const photoUrl = /^https?:\/\//i.test(url) ? url : (base + (url.startsWith('/') ? '' : '/') + url);
-          if (headerImg) { headerImg.src = photoUrl; headerImg.style.display = 'block'; }
+          if (headerImg) {
+            headerImg.dataset.userPhoto = '1';
+            headerImg.style.objectFit = 'cover';
+            headerImg.src = photoUrl;
+            headerImg.style.display = 'block';
+          }
           if (headerInitials) headerInitials.style.display = 'none';
           if (headerAvatar && headerAvatar.style) headerAvatar.style.background = 'transparent';
         } catch (_) {}
@@ -566,7 +580,7 @@ function capitalize(word) {
 
   // â”€â”€ Cancel / Reload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function setupCancelBtns() {
-    document.querySelectorAll('.btn-cancel').forEach(btn => {
+    document.querySelectorAll('#personal-tab .panel-actions .btn-cancel, #preferences-tab .panel-actions .btn-cancel').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (await showConfirm('Discard unsaved changes?', 'Discard Changes')) {
           if (_user) populateForm(_user);

@@ -137,6 +137,46 @@ class TeacherAssessmentController
         }
     }
 
+    private function notifyStudentsAssessmentsPublished(
+        int $institutionId,
+        int $courseId,
+        array $studentIds,
+        int $publishedByUserId
+    ): void {
+        if ($institutionId <= 0 || $courseId <= 0 || !$studentIds) {
+            return;
+        }
+
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT user_id FROM students WHERE student_id = :student_id LIMIT 1'
+            );
+            foreach (array_unique(array_map('intval', $studentIds)) as $studentId) {
+                if ($studentId <= 0) {
+                    continue;
+                }
+                $stmt->execute(['student_id' => $studentId]);
+                $studentUserId = (int) $stmt->fetchColumn();
+                if ($studentUserId <= 0) {
+                    continue;
+                }
+                $this->notificationRepo->create([
+                    'sender_id' => $publishedByUserId > 0 ? $publishedByUserId : null,
+                    'institution_id' => $institutionId,
+                    'user_id' => $studentUserId,
+                    'target_role' => 'student',
+                    'course_id' => $courseId,
+                    'title' => 'Assessment Published',
+                    'message' => 'New assessment scores have been published for your class subject.',
+                    'notification_type' => 'assessment_published',
+                    'link' => '/student/dashboard.html#assessments',
+                ]);
+            }
+        } catch (\Throwable $error) {
+            error_log('TeacherAssessmentController::notifyStudentsAssessmentsPublished ' . $error->getMessage());
+        }
+    }
+
     /**
      * Notify student and teacher when an assessment submission is created or edited
      */
@@ -1547,6 +1587,14 @@ class TeacherAssessmentController
                     $mode,
                     $generatedByUserId
                 );
+                if ($mode === 'published') {
+                    $this->notifyStudentsAssessmentsPublished(
+                        $institutionId,
+                        $courseIdForTeacherNotification,
+                        $processedStudentIds,
+                        $generatedByUserId
+                    );
+                }
             }
 
             $message = 'Assessments saved successfully';

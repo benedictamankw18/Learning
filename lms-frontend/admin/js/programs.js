@@ -27,6 +27,7 @@
 
     function initProgramsPage() {
         S.page     = 1;
+        S.limit    = getAdminItemsPerPage();
         S.search   = '';
         S.status   = '';
         S.editingId = null;

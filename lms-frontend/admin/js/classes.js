@@ -34,6 +34,7 @@
 
     function initClassesPage() {
         S.page = 1;
+        S.limit = getAdminItemsPerPage();
         S.search = '';
         S.programId = '';
         S.gradeLevelId = '';

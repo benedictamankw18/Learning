@@ -15,6 +15,7 @@ use App\Repositories\StudentRepository;
 use App\Repositories\ParentRepository;
 use App\Repositories\ClassRepository;
 use App\Services\EmailService;
+use App\Services\MfaService;
 use App\Config\Database;
 use App\Utils\CredentialGenerator;
 use App\Utils\StudentId;
@@ -31,6 +32,7 @@ class AuthController
     private StudentRepository $studentRepo;
     private ParentRepository $parentRepo;
     private ClassRepository $classRepo;
+    private MfaService $mfaService;
 
     public function __construct()
     {
@@ -44,6 +46,7 @@ class AuthController
         $this->studentRepo = new StudentRepository();
         $this->parentRepo = new ParentRepository();
         $this->classRepo = new ClassRepository();
+        $this->mfaService = new MfaService();
     }
 
     /**
@@ -545,6 +548,156 @@ class AuthController
             return;
         }
 
+        if ($this->mfaService->isEnabled((int) $user['user_id'])) {
+            $challengeToken = $this->mfaService->createLoginChallenge((int) $user['user_id']);
+            Response::success([
+                'requires_mfa' => true,
+                'challenge_token' => $challengeToken,
+            ], 'Authenticator verification required');
+            return;
+        }
+
+        $this->issueLoginSession($user);
+    }
+
+    public function completeMfaLogin(): void
+    {
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($data)
+            || !isset($data['challenge_token'], $data['code'])
+            || !is_string($data['challenge_token'])
+            || !is_string($data['code'])) {
+            Response::validationError([
+                'challenge_token' => 'A valid login challenge is required',
+                'code' => 'An authenticator or recovery code is required',
+            ]);
+            return;
+        }
+
+        $userId = $this->mfaService->completeLoginChallenge(
+            trim($data['challenge_token']),
+            trim($data['code'])
+        );
+        if ($userId === null) {
+            Response::unauthorized('Invalid or expired authenticator challenge or code');
+            return;
+        }
+
+        $user = $this->userRepo->findById($userId);
+        if (!$user || $this->isInstitutionInactive($user) || empty($user['is_active'])) {
+            $this->refreshTokenRepo->revokeAllForUser($userId);
+            Response::unauthorized('User or institution is inactive');
+            return;
+        }
+
+        $globalSettings = $this->systemSettingsRepo->getSettings();
+        $institutionSettings = !empty($user['institution_id'])
+            ? ($this->institutionRepo->getSettings((int) $user['institution_id']) ?: [])
+            : [];
+        $verificationRequired = !empty($globalSettings['require_verification'])
+            || !empty($institutionSettings['require_email_verification']);
+        if ($verificationRequired
+            && array_key_exists('is_email_verified', $user)
+            && (int) $user['is_email_verified'] === 0) {
+            Response::forbidden('Please verify your email address before signing in');
+            return;
+        }
+
+        $this->issueLoginSession($user);
+    }
+
+    public function mfaStatus(array $user): void
+    {
+        Response::success($this->mfaService->status((int) $user['user_id']));
+    }
+
+    public function beginMfaSetup(array $user): void
+    {
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $password = is_array($data) && isset($data['current_password']) && is_string($data['current_password'])
+            ? $data['current_password']
+            : '';
+        $passwordHash = $this->userRepo->getPasswordHash((int) $user['user_id']);
+        if ($password === '' || !$passwordHash || !password_verify($password, $passwordHash)) {
+            Response::unauthorized('Current password is incorrect');
+            return;
+        }
+
+        if ($this->mfaService->isEnabled((int) $user['user_id'])) {
+            Response::badRequest('Two-factor authentication is already enabled');
+            return;
+        }
+
+        $setup = $this->mfaService->beginSetup((int) $user['user_id']);
+        Response::success($setup, 'Authenticator setup started');
+    }
+
+    public function confirmMfaSetup(array $user): void
+    {
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $code = is_array($data) && isset($data['code']) && is_string($data['code'])
+            ? trim($data['code'])
+            : '';
+        if ($code === '') {
+            Response::validationError(['code' => 'An authenticator code is required']);
+            return;
+        }
+
+        $result = $this->mfaService->confirmSetup((int) $user['user_id'], $code);
+        if ($result === null) {
+            Response::badRequest('Authenticator code is invalid or setup has expired');
+            return;
+        }
+        Response::success($result, 'Two-factor authentication enabled');
+    }
+
+    public function regenerateMfaRecoveryCodes(array $user): void
+    {
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $code = is_array($data) && isset($data['code']) && is_string($data['code'])
+            ? trim($data['code'])
+            : '';
+        if ($code === '') {
+            Response::validationError(['code' => 'An authenticator or recovery code is required']);
+            return;
+        }
+
+        $codes = $this->mfaService->regenerateRecoveryCodes((int) $user['user_id'], $code);
+        if ($codes === null) {
+            Response::unauthorized('Authenticator or recovery code is invalid');
+            return;
+        }
+        Response::success(['recovery_codes' => $codes], 'Recovery codes regenerated');
+    }
+
+    public function disableMfa(array $user): void
+    {
+        $data = json_decode((string) file_get_contents('php://input'), true);
+        $password = is_array($data) && isset($data['current_password']) && is_string($data['current_password'])
+            ? $data['current_password']
+            : '';
+        $code = is_array($data) && isset($data['code']) && is_string($data['code'])
+            ? trim($data['code'])
+            : '';
+        $passwordHash = $this->userRepo->getPasswordHash((int) $user['user_id']);
+        if ($password === '' || !$passwordHash || !password_verify($password, $passwordHash)) {
+            Response::unauthorized('Current password is incorrect');
+            return;
+        }
+        if ($code === '') {
+            Response::validationError(['code' => 'An authenticator or recovery code is required']);
+            return;
+        }
+        if (!$this->mfaService->disable((int) $user['user_id'], $code)) {
+            Response::unauthorized('Authenticator or recovery code is invalid');
+            return;
+        }
+
+        Response::success(['enabled' => false], 'Two-factor authentication disabled');
+    }
+
+    private function issueLoginSession(array $user): void
+    {
         // Generate tokens. The access token carries the refresh session ID so
         // revoking a session invalidates its access token immediately.
         $refreshJti = JWTHandler::generateJti();

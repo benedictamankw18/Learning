@@ -34,6 +34,8 @@
     });
 
     function initTeachersPage() {
+        S.page = 1;
+        S.limit = getAdminItemsPerPage();
         loadPrograms();
         loadSubjects();
         setupEventListeners();

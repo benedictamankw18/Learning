@@ -5,7 +5,7 @@
 
     document.addEventListener('page:loaded', function(e){ if(e.detail&&e.detail.page==='semesters') init(); });
 
-    function init(){ S.editingId=null; S.page=1; S.academicYearFilter=''; setup(); loadYears().then(()=>loadSemesters()); }
+    function init(){ S.editingId=null; S.page=1; S.limit=getAdminItemsPerPage(); S.academicYearFilter=''; setup(); loadYears().then(()=>loadSemesters()); }
 
     function el(id){return document.getElementById(id);}
     function val(id){const e=el(id); return e?e.value.trim():''}

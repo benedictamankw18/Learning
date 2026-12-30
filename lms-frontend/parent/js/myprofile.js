@@ -181,7 +181,10 @@
           if (url) {
                 await API.put(API_ENDPOINTS.USER_BY_ID(_user.uuid), { profile_photo: url });
                 const img = document.getElementById('profileImage');
-                if (img) img.src = resolveMediaUrl(url);
+                if (img) {
+                  img.dataset.userPhoto = '1';
+                  img.src = resolveMediaUrl(url);
+                }
                 // Update global Auth user and header avatar
                 try {
                   _user.profile_photo = url;
@@ -192,7 +195,12 @@
                   const headerInitials = document.getElementById('userInitials');
                   const headerAvatar = document.getElementById('userAvatar');
                   const photoUrl = resolveMediaUrl(url);
-                  if (headerImg) { headerImg.src = photoUrl; headerImg.style.display = 'block'; }
+                  if (headerImg) {
+                    headerImg.dataset.userPhoto = '1';
+                    headerImg.style.objectFit = 'cover';
+                    headerImg.src = photoUrl;
+                    headerImg.style.display = 'block';
+                  }
                   if (headerInitials) headerInitials.style.display = 'none';
                   if (headerAvatar && headerAvatar.style) headerAvatar.style.background = 'transparent';
                 } catch (_) {}
@@ -272,6 +280,7 @@
     const img = document.getElementById('profileImage');
     if (img && u.profile_photo) {
       try {
+        img.dataset.userPhoto = '1';
         img.src = resolveMediaUrl(u.profile_photo);
       } catch (_) {}
     }

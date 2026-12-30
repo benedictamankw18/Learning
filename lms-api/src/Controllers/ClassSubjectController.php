@@ -126,6 +126,60 @@ class ClassSubjectController
         }
     }
 
+    private function notifyClassSubjectAssigned(int $courseId, array $actor): void
+    {
+        try {
+            $classSubject = $this->repo->findById($courseId);
+            if (!$classSubject) {
+                return;
+            }
+
+            $institutionId = (int) ($classSubject['institution_id'] ?? 0);
+            $className = trim((string) ($classSubject['class_name'] ?? 'class'));
+            $subjectName = trim((string) ($classSubject['subject_name'] ?? 'subject'));
+            $senderId = (int) ($actor['user_id'] ?? 0) ?: null;
+            $message = "{$subjectName} has been assigned to {$className}.";
+            $teacherId = (int) ($classSubject['teacher_id'] ?? 0);
+            if ($teacherId > 0) {
+                $teacher = $this->teacherRepo->findById($teacherId);
+                $teacherUserId = (int) ($teacher['user_id'] ?? 0);
+                if ($teacherUserId > 0) {
+                    $this->notificationRepo->create([
+                        'sender_id' => $senderId,
+                        'institution_id' => $institutionId,
+                        'user_id' => $teacherUserId,
+                        'target_role' => 'teacher',
+                        'course_id' => $courseId,
+                        'title' => 'Class Subject Assigned',
+                        'message' => "You have been assigned to teach {$subjectName} to {$className}.",
+                        'notification_type' => 'class_subject_assigned',
+                        'link' => '/teacher/dashboard.html#my-subjects',
+                    ]);
+                }
+            }
+
+            foreach ($this->repo->getEnrolledStudents($courseId) as $student) {
+                $studentUserId = (int) ($student['user_id'] ?? 0);
+                if ($studentUserId <= 0) {
+                    continue;
+                }
+                $this->notificationRepo->create([
+                    'sender_id' => $senderId,
+                    'institution_id' => $institutionId,
+                    'user_id' => $studentUserId,
+                    'target_role' => 'student',
+                    'course_id' => $courseId,
+                    'title' => 'Class Subject Assigned',
+                    'message' => $message,
+                    'notification_type' => 'class_subject_assigned',
+                    'link' => '/student/dashboard.html#classes',
+                ]);
+            }
+        } catch (\Throwable $error) {
+            error_log('ClassSubjectController::notifyClassSubjectAssigned ' . $error->getMessage());
+        }
+    }
+
     /**
      * Get all class subjects (with pagination)
      * In Ghana SHS: A class subject is a subject taught to a specific class
@@ -270,6 +324,7 @@ class ClassSubjectController
         $classSubjectId = $this->repo->create($data);
 
         if ($classSubjectId) {
+            $this->notifyClassSubjectAssigned($classSubjectId, $user);
             Response::success([
                 'message' => 'Class subject created successfully',
                 'class_subject_id' => $classSubjectId
@@ -359,6 +414,13 @@ class ClassSubjectController
         $success = $this->repo->update($id, $data);
 
         if ($success) {
+            $previousTeacherId = (int) ($classSubject['teacher_id'] ?? 0);
+            $newTeacherId = array_key_exists('teacher_id', $data)
+                ? (int) $data['teacher_id']
+                : $previousTeacherId;
+            if ($newTeacherId > 0 && $newTeacherId !== $previousTeacherId) {
+                $this->notifyClassSubjectAssigned($id, $user);
+            }
             Response::success(['message' => 'Class subject updated successfully']);
         } else {
             Response::serverError('Failed to update class subject');

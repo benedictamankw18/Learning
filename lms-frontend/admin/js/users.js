@@ -29,6 +29,8 @@
     });
 
     function initUsersPage() {
+        S.page = 1;
+        S.pageSize = getAdminItemsPerPage();
         bindEvents();
         loadRolesAndUsers();
     }

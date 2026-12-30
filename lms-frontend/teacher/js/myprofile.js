@@ -173,6 +173,7 @@
     const img = document.getElementById('profileImage');
     if (img && u.profile_photo) {
       try {
+        img.dataset.userPhoto = '1';
         img.src = (typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '') + u.profile_photo;
       } catch (_) {}
     }
@@ -293,7 +294,10 @@
         const reader = new FileReader();
         reader.onload = ev => {
           const img = document.getElementById('profileImage');
-          if (img) img.src = ev.target.result;
+          if (img) {
+            img.dataset.userPhoto = '1';
+            img.src = ev.target.result;
+          }
         };
         reader.readAsDataURL(file);
         uploadPhoto(file);
@@ -326,7 +330,12 @@
           const headerAvatar = document.getElementById('userAvatar');
           const base = (typeof API_BASE_URL !== 'undefined' && API_BASE_URL) ? API_BASE_URL.replace(/\/+$/,'') : '';
           const photoUrl = /^https?:\/\//i.test(url) ? url : (base + (url.startsWith('/') ? '' : '/') + url);
-          if (headerImg) { headerImg.src = photoUrl; headerImg.style.display = 'block'; }
+          if (headerImg) {
+            headerImg.dataset.userPhoto = '1';
+            headerImg.style.objectFit = 'cover';
+            headerImg.src = photoUrl;
+            headerImg.style.display = 'block';
+          }
           if (headerInitials) headerInitials.style.display = 'none';
           if (headerAvatar && headerAvatar.style) headerAvatar.style.background = 'transparent';
         } catch (_) {}

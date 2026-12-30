@@ -81,6 +81,12 @@
             if (settings.smtp_host) document.getElementById('smtp_host').value = settings.smtp_host;
             if (settings.smtp_port) document.getElementById('smtp_port').value = settings.smtp_port;
             if (settings.from_address) document.getElementById('from_address').value = settings.from_address;
+            if (settings.enable_email_notifications !== undefined) {
+                document.getElementById('enable_email_notifications').value = Number(settings.enable_email_notifications) === 1 ? '1' : '0';
+            }
+            if (settings.enable_sms_notifications !== undefined) {
+                document.getElementById('enable_sms_notifications').value = Number(settings.enable_sms_notifications) === 1 ? '1' : '0';
+            }
             
             if (settings.allow_registration !== undefined) {
                 document.getElementById('allow_registration').value = settings.allow_registration ? '1' : '0';
@@ -161,7 +167,9 @@
                 const data = {
                     smtp_host: document.getElementById('smtp_host').value.trim(),
                     smtp_port: parseInt(document.getElementById('smtp_port').value),
-                    from_address: document.getElementById('from_address').value.trim()
+                    from_address: document.getElementById('from_address').value.trim(),
+                    enable_email_notifications: document.getElementById('enable_email_notifications').value === '1' ? 1 : 0,
+                    enable_sms_notifications: document.getElementById('enable_sms_notifications').value === '1' ? 1 : 0
                 };
                 await saveSettings(data, e.submitter || newEmailForm.querySelector('button[type="submit"]'));
             });

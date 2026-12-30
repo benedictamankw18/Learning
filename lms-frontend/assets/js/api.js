@@ -324,6 +324,15 @@ const API = new APIService();
  */
 const AuthAPI = {
     login: (credentials) => API.post(API_ENDPOINTS.AUTH_LOGIN, credentials),
+    completeMfaLogin: (data) => API.post(API_ENDPOINTS.AUTH_MFA_LOGIN, data),
+    getMfaStatus: () => API.get(API_ENDPOINTS.AUTH_MFA_STATUS),
+    beginMfaSetup: (currentPassword) => API.post(API_ENDPOINTS.AUTH_MFA_SETUP, { current_password: currentPassword }),
+    confirmMfaSetup: (code) => API.post(API_ENDPOINTS.AUTH_MFA_CONFIRM, { code }),
+    regenerateMfaRecoveryCodes: (code) => API.post(API_ENDPOINTS.AUTH_MFA_RECOVERY_CODES, { code }),
+    disableMfa: (currentPassword, code) => API.post(
+        API_ENDPOINTS.AUTH_MFA_DISABLE,
+        { current_password: currentPassword, code }
+    ),
     register: (data) => API.post(API_ENDPOINTS.AUTH_REGISTER, data),
     verifyEmail: (token) => API.post(API_ENDPOINTS.AUTH_VERIFY_EMAIL, { token }),
     resendEmailVerification: (email) => API.post(API_ENDPOINTS.AUTH_RESEND_EMAIL_VERIFICATION, { email }),

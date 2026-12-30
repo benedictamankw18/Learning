@@ -83,6 +83,24 @@
                         <input type="email" id="from_address" name="from_address" placeholder="noreply@example.com" required>
                         <small class="form-text">Email address used for outgoing emails</small>
                     </div>
+
+                    <div class="form-group">
+                        <label for="enable_email_notifications">Email Notifications</label>
+                        <select id="enable_email_notifications" name="enable_email_notifications">
+                            <option value="1">Enabled</option>
+                            <option value="0">Disabled</option>
+                        </select>
+                        <small class="form-text">Send email alerts for LMS notifications when recipients have enabled email preferences.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="enable_sms_notifications">SMS Notifications</label>
+                        <select id="enable_sms_notifications" name="enable_sms_notifications">
+                            <option value="0" selected>Disabled</option>
+                            <option value="1">Enabled</option>
+                        </select>
+                        <small class="form-text">Requires AGOOSMS_API_KEY and an approved AGOOSMS_SENDER_ID in the API environment. Recipients must also opt in to SMS.</small>
+                    </div>
                     
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">

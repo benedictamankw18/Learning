@@ -108,6 +108,39 @@ class AssignmentController
         return ['valid' => true, 'value' => $normalized];
     }
 
+    private function notifyActiveAssignment(array $assignment, array $actor): void
+    {
+        $courseId = (int) ($assignment['course_id'] ?? 0);
+        $institutionId = (int) ($assignment['institution_id'] ?? 0);
+        if ($courseId <= 0 || $institutionId <= 0) {
+            return;
+        }
+
+        try {
+            $title = trim((string) ($assignment['title'] ?? 'Assignment'));
+            $students = $this->courseRepo->getEnrolledStudents($courseId);
+            foreach ($students as $student) {
+                $studentUserId = (int) ($student['user_id'] ?? 0);
+                if ($studentUserId <= 0) {
+                    continue;
+                }
+                $this->notificationRepo->create([
+                    'sender_id' => (int) ($actor['user_id'] ?? 0) ?: null,
+                    'institution_id' => $institutionId,
+                    'user_id' => $studentUserId,
+                    'target_role' => 'student',
+                    'course_id' => $courseId,
+                    'title' => 'New Assignment',
+                    'message' => "Assignment '{$title}' is now active.",
+                    'notification_type' => 'assignment_activated',
+                    'link' => '/student/dashboard.html#assignments',
+                ]);
+            }
+        } catch (\Throwable $error) {
+            error_log('AssignmentController::notifyActiveAssignment ' . $error->getMessage());
+        }
+    }
+
     /**
      * Resolve parent_id from auth payload, with fallback lookup by user_id.
      */
@@ -474,6 +507,13 @@ class AssignmentController
 
         $assignmentId = $this->repo->create($data);
 
+        if (($data['status'] ?? 'draft') === 'active') {
+            $createdAssignment = $this->repo->findById($assignmentId);
+            if ($createdAssignment) {
+                $this->notifyActiveAssignment($createdAssignment, $user);
+            }
+        }
+
         // Send notification if assignment is active and almost due
         if (!empty($data['course_id']) && !empty($data['due_date']) && $data['status'] === 'active') {
             $this->notifyAlmostDueAssignment($data['course_id'], $assignmentId, $data);
@@ -563,7 +603,15 @@ class AssignmentController
             $data['file_path'] = $fileCheck['value'];
         }
 
+        $wasActive = strtolower((string) ($assignment['status'] ?? '')) === 'active';
         $this->repo->update($assignmentId, $data);
+
+        if (!$wasActive && strtolower((string) ($data['status'] ?? '')) === 'active') {
+            $updatedAssignment = $this->repo->findById($assignmentId);
+            if ($updatedAssignment) {
+                $this->notifyActiveAssignment($updatedAssignment, $user);
+            }
+        }
 
         // Send notification if assignment is active and almost due
         if (!empty($data['status']) && $data['status'] === 'active') {
@@ -949,6 +997,28 @@ class AssignmentController
         if (!$this->repo->gradeSubmission($id, $data)) {
             Response::serverError('Failed to update score');
             return;
+        }
+
+        try {
+            $student = $this->studentRepo->findById((int) ($submission['student_id'] ?? 0));
+            $studentUserId = (int) ($student['user_id'] ?? 0);
+            if ($studentUserId > 0) {
+                $assignment = $this->repo->findById((int) ($submission['assignment_id'] ?? 0));
+                $assignmentTitle = trim((string) ($assignment['title'] ?? 'Assignment'));
+                $this->notificationRepo->create([
+                    'sender_id' => (int) ($user['user_id'] ?? 0) ?: null,
+                    'institution_id' => (int) ($submission['institution_id'] ?? 0),
+                    'user_id' => $studentUserId,
+                    'target_role' => 'student',
+                    'course_id' => (int) ($submission['course_id'] ?? 0),
+                    'title' => 'Assignment Graded',
+                    'message' => "Your submission for '{$assignmentTitle}' has been graded.",
+                    'notification_type' => 'assignment_graded',
+                    'link' => '/student/dashboard.html#assignments',
+                ]);
+            }
+        } catch (\Throwable $error) {
+            error_log('AssignmentController::gradeSubmission notification error: ' . $error->getMessage());
         }
 
         Response::success([

@@ -27,6 +27,7 @@
 
     function initSubjectsPage() {
         S.page       = 1;
+        S.limit      = getAdminItemsPerPage();
         S.search     = '';
         S.isCore     = '';
         S.editingUuid = null;

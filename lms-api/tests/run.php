@@ -45,6 +45,7 @@ require_once __DIR__ . '/QuestionBankMetadataTest.php';
 require_once __DIR__ . '/StudentIdTest.php';
 require_once __DIR__ . '/InstitutionSettingsTest.php';
 require_once __DIR__ . '/InstitutionSettingsDefaultsTest.php';
+require_once __DIR__ . '/MfaTest.php';
 require_once __DIR__ . '/AssessmentAutoFillTest.php';
 require_once __DIR__ . '/QuizDescriptionSanitizerTest.php';
 require_once __DIR__ . '/CredentialGeneratorTest.php';

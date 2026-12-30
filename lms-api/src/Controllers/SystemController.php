@@ -100,6 +100,16 @@ class SystemController
                 $input['smtp_port'] = $smtpPort;
             }
         }
+        foreach (['enable_email_notifications', 'enable_sms_notifications'] as $notificationSetting) {
+            if (array_key_exists($notificationSetting, $input)) {
+                $enabled = filter_var($input[$notificationSetting], FILTER_VALIDATE_INT);
+                if (!in_array($enabled, [0, 1], true)) {
+                    $errors[$notificationSetting] = 'Choose either enabled or disabled';
+                } else {
+                    $input[$notificationSetting] = $enabled;
+                }
+            }
+        }
 
         if (!empty($errors)) {
             Response::validationError($errors);

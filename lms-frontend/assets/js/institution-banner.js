@@ -272,6 +272,7 @@
   function applyToWelcomeBanners(bannerUrl, logoUrl) {
     const url = resolveAssetUrl(bannerUrl) || getFallbackBannerUrl();
     window.InstitutionBanner.resolvedBannerUrl = url;
+    applyToProfileCovers(url);
     const banners = document.querySelectorAll('.welcome-banner');
     banners.forEach((el) => {
       el.style.backgroundImage = `url('${url.replace(/'/g, "\\'")}')`;
@@ -290,12 +291,79 @@
     setTimeout(() => applyBannerToCourseCards(url), 2000);
   }
 
+  function applyToProfileCovers(bannerUrl) {
+    const banner = resolveAssetUrl(bannerUrl) || getFallbackBannerUrl();
+    const fallback = getFallbackBannerUrl();
+    const quoteUrl = (url) => `url(${JSON.stringify(url)})`;
+    const layers = [
+      'linear-gradient(135deg, rgba(15,23,42,.25), rgba(15,23,42,.1))',
+      quoteUrl(banner),
+      quoteUrl(fallback),
+      'linear-gradient(135deg, #006a3f, #004d2e)',
+    ];
+
+    document.querySelectorAll('.profile-cover .cover-gradient').forEach((cover) => {
+      cover.style.backgroundImage = layers.join(', ');
+      cover.style.backgroundSize = 'cover';
+      cover.style.backgroundPosition = 'center';
+      cover.style.backgroundRepeat = 'no-repeat';
+    });
+  }
+
+  function applyToProfileAvatars(logoUrl) {
+    const fallback = toFrontendAsset('/assets/img/logo.png');
+    const logo = resolveAssetUrl(logoUrl) || fallback;
+    document.querySelectorAll('#profileImage').forEach((img) => {
+      if (img.dataset.userPhoto === '1') return;
+      img.onerror = function () {
+        this.onerror = null;
+        this.src = fallback;
+      };
+      img.src = logo;
+    });
+  }
+
+  function applyToHeaderAvatars(logoUrl) {
+    const fallback = toFrontendAsset('/assets/img/logo.png');
+    const logo = resolveAssetUrl(logoUrl) || fallback;
+    document.querySelectorAll('#userAvatarImg').forEach((img) => {
+      if (img.dataset.userPhoto === '1') return;
+      const initials = document.getElementById('userInitials');
+      const avatar = document.getElementById('userAvatar');
+      img.onerror = function () {
+        this.onerror = null;
+        this.src = fallback;
+      };
+      img.onload = function () {
+        this.style.display = 'block';
+        this.style.objectFit = 'contain';
+        if (initials) initials.style.display = 'none';
+        if (avatar) avatar.style.background = 'transparent';
+      };
+      img.style.display = 'block';
+      img.style.objectFit = 'contain';
+      img.src = logo;
+      if (initials) initials.style.display = 'none';
+      if (avatar) avatar.style.background = 'transparent';
+    });
+  }
+
   async function renderAll() {
     ensureStyles();
     const settings = await getSettings(false);
     const chosen = resolveAssetUrl(settings.banner_url || '') || getFallbackBannerUrl();
     applyToWelcomeBanners(chosen, settings.logo_url || '');
+    applyToProfileAvatars(settings.logo_url || '');
+    applyToHeaderAvatars(settings.logo_url || '');
   }
+
+  document.addEventListener('page:loaded', async (event) => {
+    if (event.detail?.page !== 'myprofile') return;
+    const settings = await getSettings(false);
+    applyToProfileCovers(settings.banner_url || '');
+    applyToProfileAvatars(settings.logo_url || '');
+    applyToHeaderAvatars(settings.logo_url || '');
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', renderAll);
