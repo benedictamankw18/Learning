@@ -330,6 +330,13 @@ test('Profiles use institution branding and lesson plan calls route through the 
     assertContains("applyToHeaderAvatars(settings.logo_url || '')", $bannerScript);
     assertContains("img.dataset.userPhoto === '1'", $bannerScript);
     assertContains("event.detail?.page !== 'myprofile'", $bannerScript);
+    assertContains('function applyThemeColors(settings)', $bannerScript);
+    assertContains('function updateThemeColors(settings)', $bannerScript);
+    assertContains("'--primary-rgb'", $bannerScript);
+    assertContains('theme_primary_color: normalizeThemeColor', $bannerScript);
+
+    $settingsScript = (string) file_get_contents($frontendRoot . '/admin/js/institution-settings.js');
+    assertContains('window.InstitutionBanner.updateThemeColors(data)', $settingsScript);
 
     foreach (['admin', 'teacher', 'student', 'parent'] as $role) {
         $dashboard = (string) file_get_contents($frontendRoot . '/' . $role . '/dashboard.html');
@@ -360,6 +367,20 @@ test('Profiles use institution branding and lesson plan calls route through the 
             'Lesson plan API request is missing the /api prefix: ' . $path
         );
     }
+});
+
+test('Credential cards use the shared API globals to load institution theme settings', function () {
+    $frontendRoot = dirname(apiRoot()) . '/lms-frontend';
+    $script = (string) file_get_contents($frontendRoot . '/admin/js/credential-cards.js');
+
+    assertContains("typeof API !== 'undefined' ? API : window.API", $script);
+    assertContains("typeof API_ENDPOINTS !== 'undefined' ? API_ENDPOINTS : window.API_ENDPOINTS", $script);
+    assertContains('Auth.getUser()', $script);
+    assertContains('user.institution_id, user.institution_uuid', $script);
+    assertContains('encodeURIComponent(uuid)', $script);
+    assertContains('await loadInstitutionSettings(true)', $script);
+    assertContains('style="--primary:${esc(primary)};--secondary:${esc(secondary)};"', $script);
+    assertContains('border: 1.2px solid var(--primary)', $script);
 });
 
 test('Admin Items Per Page preference drives admin list pagination', function () {

@@ -721,11 +721,15 @@ const InstitutionSettings = (() => {
             try {
                 if (data.date_format) localStorage.setItem('lms_display_date_format', data.date_format);
                 if (data.time_format) localStorage.setItem('lms_display_time_format', data.time_format);
-                if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
-                    // Refresh cached settings so other scripts on this page see the new formats.
-                    window.InstitutionBanner.getSettings(true).catch(() => {});
-                }
             } catch (_) {}
+
+            if (window.InstitutionBanner && typeof window.InstitutionBanner.getSettings === 'function') {
+                if (typeof window.InstitutionBanner.updateThemeColors === 'function') {
+                    window.InstitutionBanner.updateThemeColors(data);
+                }
+                // Refresh cached settings so other scripts on this page see the new formats.
+                window.InstitutionBanner.getSettings(true);
+            }
 
             // Show success message
             showSuccess('Institution settings saved successfully!');

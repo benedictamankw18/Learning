@@ -10,15 +10,16 @@
     --primary: #10b981;
     --primary-dark: #059669;
     --primary-light: #34d399;
+    --primary-rgb: 16, 185, 129;
     --text-secondary: #4b5563;
 }
 
 .student-theme .sidebar {
-    border-right-color: rgba(16, 185, 129, 0.1);
+    border-right-color: rgba(var(--primary-rgb), 0.1);
 }
 
 .student-theme .nav-item.active {
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.1), transparent);
+    background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.1), transparent);
 }
 
 .student-theme .nav-item.active::before {
@@ -29,7 +30,7 @@
    Welcome Banner
 ============================================ */
 .welcome-banner {
-    background: linear-gradient(135deg, #10b981, #34d399);
+    background: linear-gradient(135deg, var(--primary), var(--primary-light));
     border-radius: var(--border-radius);
     padding: 2rem;
     color: white;
@@ -246,7 +247,7 @@
 }
 
 .course-header.bg-primary {
-    background: linear-gradient(135deg, #006a3f, #008c54);
+    background: linear-gradient(135deg, var(--primary), var(--primary-light));
 }
 
 .course-header.bg-success {

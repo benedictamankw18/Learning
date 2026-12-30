@@ -12,11 +12,13 @@
     --primary-dark: #005232;
     --primary-light: #008c54;
     --primary-hover: #00804b;
+    --primary-rgb: 0, 106, 63;
     
     /* Secondary Colors - Gold */
     --secondary: #d4af37;
     --secondary-dark: #b8992f;
     --secondary-light: #e0c560;
+    --secondary-rgb: 212, 175, 55;
     
     /* Accent Colors */
     --accent: #3090cf;

@@ -9,6 +9,8 @@
 
   let settingsCache = null;
   let settingsPromise = null;
+  const DEFAULT_PRIMARY_COLOR = '#006a3f';
+  const DEFAULT_SECONDARY_COLOR = '#d4af37';
 
   function getUser() {
     return typeof Auth !== 'undefined' && typeof Auth.getUser === 'function' ? Auth.getUser() : null;
@@ -103,6 +105,86 @@
     ).trim();
   }
 
+  function getDefaultPrimaryColor() {
+    const bodyClasses = document.body && document.body.classList;
+    if (bodyClasses?.contains('student-theme')) return '#10b981';
+    if (bodyClasses?.contains('parent-theme')) return '#d4af37';
+    return DEFAULT_PRIMARY_COLOR;
+  }
+
+  function normalizeThemeColor(value, fallback) {
+    const color = String(value || '').trim();
+    if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return fallback;
+    if (color.length === 4) {
+      return `#${color[1]}${color[1]}${color[2]}${color[2]}${color[3]}${color[3]}`.toLowerCase();
+    }
+    return color.toLowerCase();
+  }
+
+  function getColorChannels(color) {
+    const normalized = normalizeThemeColor(color, DEFAULT_PRIMARY_COLOR).slice(1);
+    return [
+      parseInt(normalized.slice(0, 2), 16),
+      parseInt(normalized.slice(2, 4), 16),
+      parseInt(normalized.slice(4, 6), 16)
+    ];
+  }
+
+  function adjustThemeColor(color, amount) {
+    return `#${getColorChannels(color).map((channel) => {
+      const adjusted = amount > 0
+        ? channel + (255 - channel) * amount
+        : channel * (1 + amount);
+      return Math.round(adjusted).toString(16).padStart(2, '0');
+    }).join('')}`;
+  }
+
+  function applyThemeColors(settings) {
+    const primary = normalizeThemeColor(settings?.theme_primary_color, getDefaultPrimaryColor());
+    const secondary = normalizeThemeColor(settings?.theme_secondary_color, DEFAULT_SECONDARY_COLOR);
+    const [primaryRed, primaryGreen, primaryBlue] = getColorChannels(primary);
+    const [secondaryRed, secondaryGreen, secondaryBlue] = getColorChannels(secondary);
+    const themeProperties = {
+      '--primary': primary,
+      '--primary-dark': adjustThemeColor(primary, -0.16),
+      '--primary-light': adjustThemeColor(primary, 0.16),
+      '--primary-hover': adjustThemeColor(primary, -0.1),
+      '--primary-rgb': `${primaryRed}, ${primaryGreen}, ${primaryBlue}`,
+      '--secondary': secondary,
+      '--secondary-dark': adjustThemeColor(secondary, -0.16),
+      '--secondary-light': adjustThemeColor(secondary, 0.16),
+      '--secondary-rgb': `${secondaryRed}, ${secondaryGreen}, ${secondaryBlue}`,
+      '--accent': secondary
+    };
+    const targets = [document.documentElement, document.body].filter(Boolean);
+    targets.forEach((target) => {
+      Object.entries(themeProperties).forEach(([name, value]) => {
+        target.style.setProperty(name, value);
+      });
+    });
+  }
+
+  function updateThemeColors(settings) {
+    const current = settingsCache || emptySettings(getUser());
+    settingsCache = {
+      ...current,
+      theme_primary_color: normalizeThemeColor(settings?.theme_primary_color, current.theme_primary_color || getDefaultPrimaryColor()),
+      theme_secondary_color: normalizeThemeColor(settings?.theme_secondary_color, current.theme_secondary_color || DEFAULT_SECONDARY_COLOR)
+    };
+    applyThemeColors(settingsCache);
+    return settingsCache;
+  }
+
+  function emptySettings(user) {
+    return {
+      logo_url: '',
+      banner_url: '',
+      name: pickName(null, user),
+      theme_primary_color: getDefaultPrimaryColor(),
+      theme_secondary_color: DEFAULT_SECONDARY_COLOR
+    };
+  }
+
   async function getSettings(force) {
     if (!force && settingsCache) return settingsCache;
     if (!force && settingsPromise) return settingsPromise;
@@ -110,7 +192,7 @@
     settingsPromise = (async () => {
       const id = getInstitutionIdentifier();
       if (!id || typeof API === 'undefined' || typeof API_ENDPOINTS === 'undefined') {
-        return { logo_url: '', banner_url: '', name: pickName(null, getUser()) };
+        return emptySettings(getUser());
       }
       try {
         const res = await API.get(`${API_ENDPOINTS.INSTITUTIONS}/${encodeURIComponent(id)}/settings`);
@@ -125,7 +207,10 @@
           motto: String(s.motto || '').trim(),
           date_format: String(s.date_format || '').trim(),
           time_format: String(s.time_format || '').trim(),
+          theme_primary_color: normalizeThemeColor(s.theme_primary_color, getDefaultPrimaryColor()),
+          theme_secondary_color: normalizeThemeColor(s.theme_secondary_color, DEFAULT_SECONDARY_COLOR),
         };
+        applyThemeColors(settingsCache);
         try {
           if (settingsCache.date_format) localStorage.setItem('lms_display_date_format', settingsCache.date_format);
           if (settingsCache.time_format) localStorage.setItem('lms_display_time_format', settingsCache.time_format);
@@ -133,7 +218,7 @@
         return settingsCache;
       } catch (e) {
         console.warn('InstitutionBanner: failed to load settings', e);
-        return { logo_url: '', banner_url: '', name: pickName(null, getUser()), code: '', motto: '' };
+        return { ...emptySettings(getUser()), code: '', motto: '' };
       } finally {
         settingsPromise = null;
       }
@@ -351,6 +436,7 @@
   async function renderAll() {
     ensureStyles();
     const settings = await getSettings(false);
+    applyThemeColors(settings);
     const chosen = resolveAssetUrl(settings.banner_url || '') || getFallbackBannerUrl();
     applyToWelcomeBanners(chosen, settings.logo_url || '');
     applyToProfileAvatars(settings.logo_url || '');
@@ -360,6 +446,7 @@
   document.addEventListener('page:loaded', async (event) => {
     if (event.detail?.page !== 'myprofile') return;
     const settings = await getSettings(false);
+    applyThemeColors(settings);
     applyToProfileCovers(settings.banner_url || '');
     applyToProfileAvatars(settings.logo_url || '');
     applyToHeaderAvatars(settings.logo_url || '');
@@ -440,6 +527,8 @@
   window.InstitutionBanner = {
     renderAll,
     getSettings,
+    applyThemeColors,
+    updateThemeColors,
     resolveAssetUrl,
     applyToWelcomeBanners,
     getFallbackBannerUrl,
