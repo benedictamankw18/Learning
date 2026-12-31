@@ -62,10 +62,110 @@
                 panels.forEach(p => p.classList.remove('active-panel'));
                 const targetPanel = document.getElementById(`tab-${targetTab}`);
                 if (targetPanel) targetPanel.classList.add('active-panel');
+
+                if (targetTab === 'sms') {
+                    loadSmsBalance();
+                }
             });
         });
         
         // Load settings
+        async function loadSmsBalance() {
+            const valueEl = document.getElementById('smsBalanceValue');
+            if (!valueEl) return;
+            valueEl.textContent = 'Loading...';
+            try {
+                const response = await SystemAPI.getSmsBalance();
+                const data = response?.data || {};
+                if (!data.configured) {
+                    valueEl.textContent = 'Not configured';
+                    return;
+                }
+                if (!data.available || data.balance === null || data.balance === undefined || data.balance === '') {
+                    valueEl.textContent = 'Unavailable';
+                    return;
+                }
+                const currency = data.currency ? ` ${data.currency}` : '';
+                valueEl.textContent = `${data.balance}${currency}`;
+            } catch (error) {
+                console.error('Failed to load SMS balance:', error);
+                valueEl.textContent = 'Unavailable';
+            }
+        }
+
+        function openTestSmsModal() {
+            const formHtml = `
+                <div id="testSmsForm" style="display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                        <label for="testSmsPhone" style="font-weight:600;">Phone Number</label>
+                        <input type="tel" id="testSmsPhone" placeholder="e.g. 024XXXXXXX or +233..." style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;">
+                        <small style="color:#6b7280;">Enter the recipient phone number.</small>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                        <label for="testSmsMessage" style="font-weight:600;">Message</label>
+                        <textarea id="testSmsMessage" rows="4" maxlength="480" placeholder="Type your test message..." style="width:100%;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;resize:vertical;"></textarea>
+                        <small style="color:#6b7280;">Max 480 characters.</small>
+                    </div>
+                    <div id="testSmsError" style="display:none;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;padding:8px 10px;border-radius:8px;font-size:13px;"></div>
+                </div>
+            `;
+
+            showModal('Send Test SMS', formHtml, null, {
+                mode: 'confirm',
+                confirmText: 'Send SMS',
+                cancelText: 'Cancel'
+            });
+
+            // Override default confirm behavior so we can validate/send without closing on error.
+            setTimeout(() => {
+                const overlay = document.getElementById('modalOverlay');
+                if (!overlay) return;
+                const confirmBtn = overlay.querySelector('#modalConfirmBtn');
+                if (!confirmBtn) return;
+                const newConfirmBtn = confirmBtn.cloneNode(true);
+                confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+                newConfirmBtn.textContent = 'Send SMS';
+
+                newConfirmBtn.addEventListener('click', async () => {
+                    const phoneInput = overlay.querySelector('#testSmsPhone');
+                    const messageInput = overlay.querySelector('#testSmsMessage');
+                    const errorBox = overlay.querySelector('#testSmsError');
+                    const phone = (phoneInput?.value || '').trim();
+                    const message = (messageInput?.value || '').trim();
+
+                    const showError = (msg) => {
+                        if (!errorBox) return;
+                        errorBox.textContent = msg;
+                        errorBox.style.display = 'block';
+                    };
+                    if (errorBox) { errorBox.style.display = 'none'; errorBox.textContent = ''; }
+
+                    if (!phone) { showError('Phone number is required.'); return; }
+                    if (!message) { showError('Message is required.'); return; }
+
+                    const originalText = newConfirmBtn.textContent;
+                    newConfirmBtn.disabled = true;
+                    newConfirmBtn.textContent = 'Sending...';
+                    try {
+                        const res = await SystemAPI.sendTestSms({ phone_number: phone, message });
+                        if (typeof showToast === 'function') {
+                            showToast(res?.message || 'Test SMS sent', 'success');
+                        } else if (window.showAlertModal) {
+                            window.showAlertModal(res?.message || 'Test SMS sent', 'Success');
+                        }
+                        closeModal(true);
+                        loadSmsBalance();
+                    } catch (error) {
+                        console.error('Test SMS failed:', error);
+                        showError(error?.message || 'Failed to send test SMS.');
+                    } finally {
+                        newConfirmBtn.disabled = false;
+                        newConfirmBtn.textContent = originalText;
+                    }
+                });
+            }, 0);
+        }
+
         async function loadSettings() {
         try {
             const response = await SystemAPI.getSettings();
@@ -77,6 +177,28 @@
             if (settings.site_name) document.getElementById('site_name').value = settings.site_name;
             if (settings.site_url) document.getElementById('site_url').value = settings.site_url;
             if (settings.timezone) document.getElementById('timezone').value = settings.timezone;
+
+            const contactOffice = document.getElementById('contact_office_location');
+            if (contactOffice) contactOffice.value = settings.contact_office_location || '';
+            const contactPhone = document.getElementById('contact_phone');
+            if (contactPhone) contactPhone.value = settings.contact_phone || '';
+            const contactHours = document.getElementById('contact_hours');
+            if (contactHours) contactHours.value = settings.contact_hours || '';
+            const supportEmail = document.getElementById('contact_support_email');
+            if (supportEmail) supportEmail.value = settings.contact_support_email || '';
+            const complaintsEmail = document.getElementById('contact_complaints_email');
+            if (complaintsEmail) complaintsEmail.value = settings.contact_complaints_email || '';
+
+            const smsSenderId = document.getElementById('agoosms_sender_id');
+            if (smsSenderId) smsSenderId.value = settings.agoosms_sender_id || '';
+            const smsApiKey = document.getElementById('agoosms_api_key');
+            if (smsApiKey) smsApiKey.value = '';
+            const smsApiKeyHint = document.getElementById('agoosms_api_key_hint');
+            if (smsApiKeyHint) {
+                smsApiKeyHint.textContent = settings.agoosms_api_key_configured
+                    ? 'An API key is currently configured. Leave blank to keep it, or enter a new key to replace it.'
+                    : 'No API key saved. Enter an AgooSMS API key, or leave blank to use the API environment variable if configured.';
+            }
             
             if (settings.smtp_host) document.getElementById('smtp_host').value = settings.smtp_host;
             if (settings.smtp_port) document.getElementById('smtp_port').value = settings.smtp_port;
@@ -85,7 +207,8 @@
                 document.getElementById('enable_email_notifications').value = Number(settings.enable_email_notifications) === 1 ? '1' : '0';
             }
             if (settings.enable_sms_notifications !== undefined) {
-                document.getElementById('enable_sms_notifications').value = Number(settings.enable_sms_notifications) === 1 ? '1' : '0';
+                const smsToggle = document.getElementById('enable_sms_notifications');
+                if (smsToggle) smsToggle.value = Number(settings.enable_sms_notifications) === 1 ? '1' : '0';
             }
             
             if (settings.allow_registration !== undefined) {
@@ -102,6 +225,8 @@
             if (settings.updated_at) {
                 document.getElementById('lastSavedTime').textContent = settings.updated_at;
             }
+
+            loadSmsBalance();
         } catch (error) {
             console.error('Failed to load settings:', error);
         }
@@ -168,8 +293,7 @@
                     smtp_host: document.getElementById('smtp_host').value.trim(),
                     smtp_port: parseInt(document.getElementById('smtp_port').value),
                     from_address: document.getElementById('from_address').value.trim(),
-                    enable_email_notifications: document.getElementById('enable_email_notifications').value === '1' ? 1 : 0,
-                    enable_sms_notifications: document.getElementById('enable_sms_notifications').value === '1' ? 1 : 0
+                    enable_email_notifications: document.getElementById('enable_email_notifications').value === '1' ? 1 : 0
                 };
                 await saveSettings(data, e.submitter || newEmailForm.querySelector('button[type="submit"]'));
             });
@@ -204,9 +328,61 @@
                 await saveSettings(data, e.submitter || newIntegrationsForm.querySelector('button[type="submit"]'));
             });
         }
+
+        const contactForm = document.getElementById('contactForm');
+        if (contactForm) {
+            const newContactForm = contactForm.cloneNode(true);
+            contactForm.parentNode.replaceChild(newContactForm, contactForm);
+
+            newContactForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const data = {
+                    contact_office_location: document.getElementById('contact_office_location').value.trim(),
+                    contact_phone: document.getElementById('contact_phone').value.trim(),
+                    contact_hours: document.getElementById('contact_hours').value.trim(),
+                    contact_support_email: document.getElementById('contact_support_email').value.trim(),
+                    contact_complaints_email: document.getElementById('contact_complaints_email').value.trim()
+                };
+                await saveSettings(data, e.submitter || newContactForm.querySelector('button[type="submit"]'));
+            });
+        }
+
+        const smsForm = document.getElementById('smsForm');
+        if (smsForm) {
+            const newSmsForm = smsForm.cloneNode(true);
+            smsForm.parentNode.replaceChild(newSmsForm, smsForm);
+
+            newSmsForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const data = {
+                    agoosms_sender_id: document.getElementById('agoosms_sender_id').value.trim(),
+                    enable_sms_notifications: document.getElementById('enable_sms_notifications').value === '1' ? 1 : 0
+                };
+                const apiKey = document.getElementById('agoosms_api_key').value.trim();
+                if (apiKey !== '') {
+                    data.agoosms_api_key = apiKey;
+                }
+                await saveSettings(data, e.submitter || newSmsForm.querySelector('button[type="submit"]'));
+                loadSmsBalance();
+            });
+        }
+
+        const refreshSmsBalanceBtn = document.getElementById('refreshSmsBalanceBtn');
+        if (refreshSmsBalanceBtn) {
+            refreshSmsBalanceBtn.addEventListener('click', () => {
+                loadSmsBalance();
+            });
+        }
+
+        const openSmsTestBtn = document.getElementById('openSmsTestBtn');
+        if (openSmsTestBtn) {
+            openSmsTestBtn.addEventListener('click', () => {
+                openTestSmsModal();
+            });
+        }
     
         // Load settings
-        if (siteForm || emailForm || authForm || integrationsForm) {
+        if (siteForm || emailForm || authForm || integrationsForm || contactForm || smsForm) {
             console.log('Loading settings from database...');
             loadSettings();
         } else {

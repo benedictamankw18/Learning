@@ -18,6 +18,7 @@ return [
 
     // Public contact form
     'POST /contact' => ['controller' => 'ContactController', 'method' => 'send', 'auth' => false],
+    'GET /system/public-contact' => ['controller' => 'SystemController', 'method' => 'getPublicContact', 'auth' => false],
 
     // Auth routes (Protected)
     'GET /auth/me' => ['controller' => 'AuthController', 'method' => 'me', 'auth' => true],
@@ -111,6 +112,8 @@ return [
 
     // System settings (frontend system page)
     'GET /system/settings' => ['controller' => 'SystemController', 'method' => 'getSettings', 'auth' => true],
+    'GET /system/sms-balance' => ['controller' => 'SystemController', 'method' => 'getSmsBalance', 'auth' => true],
+    'POST /system/sms-test' => ['controller' => 'SystemController', 'method' => 'testSms', 'auth' => true],
     'PUT /system/settings' => ['controller' => 'SystemController', 'method' => 'updateSettings', 'auth' => true],
 
     // Notification routes

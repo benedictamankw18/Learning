@@ -153,6 +153,8 @@ class EmailService
      * @param string|null $toName Recipient name (optional)
      * @param string|null $altBody Plain text alternative (optional)
      * @param array $attachments Attachments [['path' => '', 'name' => '']]
+     * @param string|null $replyTo Reply-to email address (optional)
+     * @param string|null $replyToName Reply-to name (optional)
      * @return bool True if sent successfully
      */
     public function send(
@@ -161,7 +163,9 @@ class EmailService
         string $body,
         ?string $toName = null,
         ?string $altBody = null,
-        array $attachments = []
+        array $attachments = [],
+        ?string $replyTo = null,
+        ?string $replyToName = null
     ): bool {
         if (!$this->enabled) {
             error_log("Email service is disabled. Configure MAIL_USERNAME and MAIL_PASSWORD for Gmail or set MAIL_HOST for MailHog in .env");
@@ -169,16 +173,20 @@ class EmailService
         }
 
         if ($this->driver === 'resend') {
-            return $this->sendViaResend($to, $subject, $body, $toName, $altBody, $attachments);
+            return $this->sendViaResend($to, $subject, $body, $toName, $altBody, $attachments, $replyTo, $replyToName);
         }
 
         try {
             // Clear previous recipients
             $this->mailer->clearAddresses();
             $this->mailer->clearAttachments();
+            $this->mailer->clearReplyTos();
 
             // Add recipient
             $this->mailer->addAddress($to, $toName ?? $to);
+            if ($replyTo && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+                $this->mailer->addReplyTo($replyTo, $replyToName ?: $replyTo);
+            }
 
             // Content
             $this->mailer->isHTML(true);
@@ -764,7 +772,9 @@ HTML;
         string $body,
         ?string $toName = null,
         ?string $altBody = null,
-        array $attachments = []
+        array $attachments = [],
+        ?string $replyTo = null,
+        ?string $replyToName = null
     ): bool {
         $payload = [
             'from' => $this->fromName !== ''
@@ -774,6 +784,9 @@ HTML;
             'subject' => $subject,
             'html' => $body,
         ];
+        if ($replyTo && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) {
+            $payload['reply_to'] = $replyToName ? ($replyToName . ' <' . $replyTo . '>') : $replyTo;
+        }
         if ($altBody) {
             $payload['text'] = $altBody;
         }

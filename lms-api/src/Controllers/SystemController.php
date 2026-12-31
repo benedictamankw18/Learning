@@ -10,6 +10,14 @@ class SystemController
 {
     private SystemSettingsRepository $repo;
 
+    private const PUBLIC_CONTACT_KEYS = [
+        'contact_office_location',
+        'contact_phone',
+        'contact_hours',
+        'contact_support_email',
+        'contact_complaints_email',
+    ];
+
     public function __construct()
     {
         $this->repo = new SystemSettingsRepository();
@@ -17,21 +25,79 @@ class SystemController
 
     public function getSettings(array $user): void
     {
-        $roleMiddleware = new RoleMiddleware($user);
-        if (!$roleMiddleware->isAdmin() && empty($user['is_super_admin'])) {
-            Response::forbidden('Only admins or super admins can view system settings');
+        if (empty($user['is_super_admin'])) {
+            Response::forbidden('Only super admins can view system settings');
             return;
         }
 
-        $data = $this->repo->getSettings();
+        $data = $this->repo->getSettings() ?: [];
+        $apiKey = isset($data['agoosms_api_key']) && is_string($data['agoosms_api_key']) ? trim($data['agoosms_api_key']) : '';
+        $data['agoosms_api_key_configured'] = $apiKey !== '';
+        unset($data['agoosms_api_key']);
         Response::success($data);
+    }
+
+    public function getPublicContact(): void
+    {
+        $settings = $this->repo->getSettings() ?: [];
+        $public = [];
+        foreach (self::PUBLIC_CONTACT_KEYS as $key) {
+            $public[$key] = isset($settings[$key]) && is_string($settings[$key]) ? trim($settings[$key]) : '';
+        }
+        Response::success($public);
+    }
+
+    public function getSmsBalance(array $user): void
+    {
+        if (empty($user['is_super_admin'])) {
+            Response::forbidden('Only super admins can view SMS balance');
+            return;
+        }
+
+        $service = new \App\Services\AgooSmsService();
+        $balance = $service->getBalance();
+        Response::success($balance);
+    }
+
+    public function testSms(array $user): void
+    {
+        if (empty($user['is_super_admin'])) {
+            Response::forbidden('Only super admins can send test SMS');
+            return;
+        }
+
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
+        $phone = trim((string) ($input['phone_number'] ?? $input['phone'] ?? ''));
+        $message = trim((string) ($input['message'] ?? ''));
+
+        $errors = [];
+        if ($phone === '') {
+            $errors['phone_number'] = 'Phone number is required';
+        }
+        if ($message === '') {
+            $errors['message'] = 'Message is required';
+        } elseif (mb_strlen($message) > 480) {
+            $errors['message'] = 'Message is too long (max 480 characters)';
+        }
+        if (!empty($errors)) {
+            Response::validationError($errors);
+            return;
+        }
+
+        $service = new \App\Services\AgooSmsService();
+        $result = $service->sendWithResult($phone, $message);
+        if (!$result['ok']) {
+            Response::error($result['message'] ?: 'Failed to send SMS', 400);
+            return;
+        }
+
+        Response::success(['sent' => true], 200, $result['message']);
     }
 
     public function updateSettings(array $user): void
     {
-        $roleMiddleware = new RoleMiddleware($user);
-        if (!$roleMiddleware->isAdmin() && empty($user['is_super_admin'])) {
-            Response::forbidden('Only admins or super admins can update system settings');
+        if (empty($user['is_super_admin'])) {
+            Response::forbidden('Only super admins can update system settings');
             return;
         }
 
@@ -108,6 +174,65 @@ class SystemController
                 } else {
                     $input[$notificationSetting] = $enabled;
                 }
+            }
+        }
+
+        $contactStringLimits = [
+            'contact_office_location' => 500,
+            'contact_phone' => 100,
+            'contact_hours' => 300,
+        ];
+        foreach ($contactStringLimits as $field => $max) {
+            if (array_key_exists($field, $input)) {
+                $value = is_string($input[$field]) ? trim($input[$field]) : '';
+                if (strlen($value) > $max) {
+                    $errors[$field] = 'Value is too long';
+                } else {
+                    $input[$field] = $value;
+                }
+            }
+        }
+
+        $contactEmailFields = ['contact_support_email', 'contact_complaints_email'];
+        foreach ($contactEmailFields as $field) {
+            if (array_key_exists($field, $input)) {
+                $raw = is_string($input[$field]) ? trim($input[$field]) : '';
+                if ($raw === '') {
+                    $input[$field] = '';
+                    continue;
+                }
+                $parts = array_values(array_filter(array_map('trim', preg_split('/[\s,;]+/', $raw)), fn($v) => $v !== ''));
+                $invalid = [];
+                foreach ($parts as $part) {
+                    if (filter_var($part, FILTER_VALIDATE_EMAIL) === false) {
+                        $invalid[] = $part;
+                    }
+                }
+                if (!empty($invalid)) {
+                    $errors[$field] = 'Enter valid email address(es), separated by commas';
+                } else {
+                    $input[$field] = implode(', ', $parts);
+                }
+            }
+        }
+
+        if (array_key_exists('agoosms_sender_id', $input)) {
+            $senderId = is_string($input['agoosms_sender_id']) ? trim($input['agoosms_sender_id']) : '';
+            if (strlen($senderId) > 20) {
+                $errors['agoosms_sender_id'] = 'Sender ID is too long';
+            } else {
+                $input['agoosms_sender_id'] = $senderId;
+            }
+        }
+
+        if (array_key_exists('agoosms_api_key', $input)) {
+            $apiKey = is_string($input['agoosms_api_key']) ? trim($input['agoosms_api_key']) : '';
+            if ($apiKey === '' || $apiKey === '********') {
+                unset($input['agoosms_api_key']);
+            } elseif (strlen($apiKey) > 255) {
+                $errors['agoosms_api_key'] = 'API key is too long';
+            } else {
+                $input['agoosms_api_key'] = $apiKey;
             }
         }
 
