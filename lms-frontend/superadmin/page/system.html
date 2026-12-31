@@ -16,9 +16,17 @@
                 <i class="fas fa-globe tab-icon"></i>
                 <span>Site Settings</span>
             </button>
+            <button class="settings-tab" data-tab="contact">
+                <i class="fas fa-address-book tab-icon"></i>
+                <span>Contact Details</span>
+            </button>
             <button class="settings-tab" data-tab="email">
                 <i class="fas fa-envelope tab-icon"></i>
                 <span>Email Configuration</span>
+            </button>
+            <button class="settings-tab" data-tab="sms">
+                <i class="fas fa-sms tab-icon"></i>
+                <span>SMS Configuration</span>
             </button>
             <button class="settings-tab" data-tab="auth">
                 <i class="fas fa-lock tab-icon"></i>
@@ -62,6 +70,48 @@
                 </form>
             </div>
 
+            <!-- Contact Settings Tab -->
+            <div id="tab-contact" class="settings-panel">
+                <h3>Public Contact Details</h3>
+                <form id="contactForm" class="settings-form">
+                    <div class="form-group">
+                        <label for="contact_office_location">Office Location / Address</label>
+                        <textarea id="contact_office_location" name="contact_office_location" rows="3" placeholder="Enter office location or address"></textarea>
+                        <small class="form-text">Shown on the landing page and policy pages.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contact_phone">Phone Number</label>
+                        <input type="text" id="contact_phone" name="contact_phone" placeholder="+233 ...">
+                        <small class="form-text">Public phone number for contact/support.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contact_hours">Working Hours / Days</label>
+                        <textarea id="contact_hours" name="contact_hours" rows="3" placeholder="Monday - Friday: 8:00 AM - 5:00 PM&#10;Saturday: Closed&#10;Sunday: Closed"></textarea>
+                        <small class="form-text">Displayed on the landing page contact section.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contact_support_email">Support Email(s)</label>
+                        <input type="text" id="contact_support_email" name="contact_support_email" placeholder="support@example.com, help@example.com">
+                        <small class="form-text">Comma-separated. Used for public support contact and as a fallback contact-form recipient.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contact_complaints_email">Complaints / Contact Form Recipient Email(s)</label>
+                        <input type="text" id="contact_complaints_email" name="contact_complaints_email" placeholder="complaints@example.com">
+                        <small class="form-text">Comma-separated. Contact form messages are sent to these addresses using the system email configuration.</small>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <span>Save Contact Details</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
             <!-- Email Settings Tab -->
             <div id="tab-email" class="settings-panel">
                 <h3>Email Configuration</h3>
@@ -93,18 +143,59 @@
                         <small class="form-text">Send email alerts for LMS notifications when recipients have enabled email preferences.</small>
                     </div>
 
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <span>Save Email Settings</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- SMS Configuration Tab -->
+            <div id="tab-sms" class="settings-panel">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                    <div>
+                        <h3 style="margin:0;">SMS Configuration</h3>
+                        <p style="margin:6px 0 0;color:#6b7280;font-size:13px;">Configure AgooSMS credentials and send a test message.</p>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                        <div id="smsBalanceBadge" style="display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:#eef6f5;color:#0f766e;font-size:13px;font-weight:700;border:1px solid rgba(15,118,110,0.15);">
+                            <i class="fas fa-wallet" aria-hidden="true"></i>
+                            <span>SMS Balance:</span>
+                            <span id="smsBalanceValue">Loading...</span>
+                            <button type="button" id="refreshSmsBalanceBtn" class="btn btn-secondary" style="padding:4px 8px;font-size:12px;line-height:1.2;">Refresh</button>
+                        </div>
+                        <button type="button" id="openSmsTestBtn" class="btn btn-primary" style="white-space:nowrap;">
+                            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                            <span>Test SMS</span>
+                        </button>
+                    </div>
+                </div>
+                <form id="smsForm" class="settings-form">
+                    <div class="form-group">
+                        <label for="agoosms_api_key">AgooSMS API Key</label>
+                        <input type="password" id="agoosms_api_key" name="agoosms_api_key" placeholder="Enter AgooSMS API key" autocomplete="new-password">
+                        <small class="form-text" id="agoosms_api_key_hint">Leave blank to keep the current key. Environment variable is used as fallback when no key is saved.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="agoosms_sender_id">Approved AgooSMS Sender ID</label>
+                        <input type="text" id="agoosms_sender_id" name="agoosms_sender_id" placeholder="Enter approved sender ID" maxlength="20">
+                        <small class="form-text">Use the sender ID approved by AgooSMS for this account.</small>
+                    </div>
+
                     <div class="form-group">
                         <label for="enable_sms_notifications">SMS Notifications</label>
                         <select id="enable_sms_notifications" name="enable_sms_notifications">
                             <option value="0" selected>Disabled</option>
                             <option value="1">Enabled</option>
                         </select>
-                        <small class="form-text">Requires AGOOSMS_API_KEY and an approved AGOOSMS_SENDER_ID in the API environment. Recipients must also opt in to SMS.</small>
+                        <small class="form-text">Sends SMS alerts only when AgooSMS is configured and recipients have opted in to SMS.</small>
                     </div>
-                    
+
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">
-                            <span>Save Email Settings</span>
+                            <span>Save SMS Settings</span>
                         </button>
                     </div>
                 </form>

@@ -2,6 +2,23 @@ document.addEventListener('DOMContentLoaded', function () {
             const submit = document.getElementById('SendEmail');
             if (!submit) return;
 
+            function getApiBases() {
+                const bases = [];
+                const add = (value) => {
+                    const normalized = String(value || '').trim().replace(/\/+$/, '');
+                    if (!normalized || normalized.toLowerCase() === 'auto') return;
+                    if (!bases.includes(normalized)) bases.push(normalized);
+                };
+                const configured = String((window.ENV_CONFIG && window.ENV_CONFIG.API_BASE_URL) || '').trim();
+                configured.split(',').forEach(add);
+                if (window.location && window.location.hostname) {
+                    const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+                    add(`${protocol}//${window.location.hostname}:8081`);
+                }
+                bases.push('');
+                return bases;
+            }
+
             submit.addEventListener('click', async (e) => {
                 e.preventDefault();
 
@@ -22,14 +39,24 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
 
                 try {
-                    const res = await fetch('/api/contact', {
-                        method: 'POST',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name, email, phone, subject, message })
-                    });
-
-                    const json = await res.json().catch(() => ({}));
+                    let res = null;
+                    let json = {};
+                    for (const base of getApiBases()) {
+                        const url = base ? `${base}/api/contact` : '/api/contact';
+                        try {
+                            res = await fetch(url, {
+                                method: 'POST',
+                                credentials: 'include',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ name, email, phone, subject, message })
+                            });
+                            json = await res.json().catch(() => ({}));
+                            if (res) break;
+                        } catch (_) {
+                            res = null;
+                        }
+                    }
+                    if (!res) throw new Error('Network error');
 
                     if (res.ok && json.success) {
                         alertBox.textContent = 'Your message has been sent successfully!';

@@ -539,6 +539,8 @@ const PermissionAPI = {
 const SystemAPI = {
     getSettings: () => API.get('/system/settings'),
     saveSettings: (data) => API.put('/system/settings', data),
+    getSmsBalance: () => API.get('/system/sms-balance'),
+    sendTestSms: (data) => API.post('/system/sms-test', data),
 };
 
 /**

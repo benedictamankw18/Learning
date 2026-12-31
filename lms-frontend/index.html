@@ -92,35 +92,35 @@
                     <p>Create, organize, and deliver engaging courses with intuitive tools for educators</p>
                 </div>
                 <div class="feature-card fade-in" style="animation-delay: 0.2s">
-                    <div class="feature-icon" style="background: linear-gradient(135deg, #d4af37, #e0c560)">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #D4AF37, #e0c560)">
                             <img src="assets/img/icon/tasking.gif" alt="Assignment Tracking Icon" class="feature-icon-img">
                     </div>
                     <h3>Assignment Tracking</h3>
                     <p>Streamline assignment submission, grading, and feedback processes</p>
                 </div>
                 <div class="feature-card fade-in" style="animation-delay: 0.3s">
-                    <div class="feature-icon" style="background: linear-gradient(135deg, #3090cf, #5ab0df)">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #006B3F, #008c54)">
                         <img src="assets/img/icon/analytics.gif" alt="Analytics & Reports Icon" class="feature-icon-img">
                     </div>
                     <h3>Analytics & Reports</h3>
                     <p>Gain insights with comprehensive analytics and performance tracking</p>
                 </div>
                 <div class="feature-card fade-in" style="animation-delay: 0.4s">
-                    <div class="feature-icon" style="background: linear-gradient(135deg, #006a3f, #00945a)">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #004d2e, #006B3F)">
                         <img src="assets/img/icon/graduate.gif" alt="Student Portal Icon" class="feature-icon-img">
                     </div>
                     <h3>Student Portal</h3>
                     <p>Empower students with personalized dashboards and learning resources</p>
                 </div>
                 <div class="feature-card fade-in" style="animation-delay: 0.5s">
-                    <div class="feature-icon" style="background: linear-gradient(135deg, #d4af37, #b8992f)">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #D4AF37, #b8992f)">
                         <img src="assets/img/icon/receptionist-desk.gif" alt="Attendance System Icon" class="feature-icon-img">
                     </div>
                     <h3>Attendance System</h3>
                     <p>Automated attendance tracking with detailed reporting and alerts</p>
                 </div>
                 <div class="feature-card fade-in" style="animation-delay: 0.6s">
-                    <div class="feature-icon" style="background: linear-gradient(135deg, #3090cf, #006a3f)">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #006B3F, #D4AF37)">
                         <img src="assets/img/icon/remote-work.gif" alt="Attendance System Icon" class="feature-icon-img">
                     </div>
                     <h3>Communication Hub</h3>
@@ -205,7 +205,7 @@
                         </div>
                         <div class="contact-details">
                             <h3>Our Office</h3>
-                            <p>123 Education Street<br>Tech City, TC 12345<br>United States</p>
+                            <p id="contactOfficeLocation">Loading contact details...</p>
                         </div>
                     </div>
                     <div class="contact-info-item">
@@ -214,7 +214,7 @@
                         </div>
                         <div class="contact-details">
                             <h3>Phone</h3>
-                            <p>+1 (555) 123-4567<br>Mon-Fri, 9am-6pm EST</p>
+                            <p id="contactPhone">Loading contact details...</p>
                         </div>
                     </div>
                     <div class="contact-info-item">
@@ -223,7 +223,7 @@
                         </div>
                         <div class="contact-details">
                             <h3>Email</h3>
-                            <p>info@lms-edu.com<br>support@lms-edu.com</p>
+                            <p id="contactSupportEmail">Loading contact details...</p>
                         </div>
                     </div>
                     <div class="contact-info-item">
@@ -231,8 +231,8 @@
                             <i class="fas fa-clock"></i>
                         </div>
                         <div class="contact-details">
-                            <h3>Business Hours</h3>
-                            <p>Monday - Friday: 9:00 AM - 6:00 PM<br>Saturday: 10:00 AM - 4:00 PM<br>Sunday: Closed</p>
+                            <h3>Working Hours</h3>
+                            <p id="contactHours">Loading contact details...</p>
                         </div>
                     </div>
                 </div>
@@ -318,15 +318,15 @@
                     <li><a href="policy/privacy-policy.html">Privacy Policy</a></li>
                     <li><a href="policy/terms-of-service.html">Terms of Service</a></li>
                     <li><a href="policy/cookie-policy.html">Cookie Policy</a></li>
-                    <li><a href="policy/gdpr-compliance.html">GDPR Compliance</a></li>
+                    <li><a href="policy/gdpr-compliance.html">Data Protection Notice</a></li>
                 </ul>
             </div>
             <div class="footer-section">
                 <h3>Contact</h3>
                 <ul class="footer-links">
-                    <li><i class="fas fa-envelope"></i> info@lms-edu.com</li>
-                    <li><i class="fas fa-phone"></i> +1 (555) 123-4567</li>
-                    <li><i class="fas fa-map-marker-alt"></i> 123 Education St, Tech City</li>
+                    <li><i class="fas fa-envelope"></i> <span id="footerContactEmail">Contact email not set</span></li>
+                    <li><i class="fas fa-phone"></i> <span id="footerContactPhone">Phone number not set</span></li>
+                    <li><i class="fas fa-map-marker-alt"></i> <span id="footerContactAddress">Office location not set</span></li>
                 </ul>
             </div>
         </div>
@@ -336,8 +336,9 @@
     </footer>
 
     <script src="assets/js/landing.js"></script>
-    <script src="assets/js/index.js"></script>
     <script src="assets/js/env.js"></script>
+    <script src="assets/js/public-contact.js"></script>
+    <script src="assets/js/index.js"></script>
     <script src="assets/js/config.js"></script>
 </body>
 </html>

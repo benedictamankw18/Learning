@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Repositories\SystemSettingsRepository;
+
 class AgooSmsService
 {
     private const SEND_ENDPOINT = 'https://api.agoosms.com/v1/sms/send';
@@ -20,8 +22,28 @@ class AgooSmsService
         ?string $senderId = null
     ) {
         $this->transport = $transport;
-        $this->apiKey = trim($apiKey ?? (string) ($_ENV['AGOOSMS_API_KEY'] ?? ''));
-        $this->senderId = trim($senderId ?? (string) ($_ENV['AGOOSMS_SENDER_ID'] ?? ''));
+
+        $settings = [];
+        if ($apiKey === null || $senderId === null) {
+            try {
+                $settings = (new SystemSettingsRepository())->getSettings() ?: [];
+            } catch (\Throwable $e) {
+                error_log('Unable to load stored SMS settings; using environment configuration: ' . $e->getMessage());
+            }
+        }
+
+        $configuredApiKey = trim((string) ($apiKey ?? ($settings['agoosms_api_key'] ?? '')));
+        if ($configuredApiKey === '') {
+            $configuredApiKey = trim((string) ($_ENV['AGOOSMS_API_KEY'] ?? ''));
+        }
+
+        $configuredSenderId = trim((string) ($senderId ?? ($settings['agoosms_sender_id'] ?? '')));
+        if ($configuredSenderId === '') {
+            $configuredSenderId = trim((string) ($_ENV['AGOOSMS_SENDER_ID'] ?? ''));
+        }
+
+        $this->apiKey = $configuredApiKey;
+        $this->senderId = $configuredSenderId;
     }
 
     public function isConfigured(): bool
@@ -29,25 +51,76 @@ class AgooSmsService
         return $this->apiKey !== '' && $this->senderId !== '';
     }
 
-    public function send(string $phoneNumber, string $message): bool
+    public function getBalance(): array
     {
-        if (!$this->isConfigured()) {
-            return false;
+        if (trim($this->apiKey) === '') {
+            return [
+                'configured' => false,
+                'available' => false,
+                'balance' => null,
+                'message' => 'AgooSMS API key is not configured.',
+            ];
         }
 
-        $phoneNumber = $this->normalizePhoneNumber($phoneNumber);
-        if ($phoneNumber === null || trim($message) === '') {
-            error_log('AgooSMS send skipped: invalid phone number or empty message');
-            return false;
+        $response = $this->get('https://api.agoosms.com/v1/balance');
+        if (!is_array($response) || (int) ($response['status'] ?? 0) < 200 || (int) ($response['status'] ?? 0) >= 300) {
+            $status = is_array($response) ? (int) ($response['status'] ?? 0) : 0;
+            error_log('AgooSMS balance request failed with HTTP status ' . $status);
+            return [
+                'configured' => true,
+                'available' => false,
+                'balance' => null,
+                'message' => 'Unable to fetch SMS balance.',
+            ];
+        }
+
+        $decoded = json_decode((string) ($response['body'] ?? ''), true);
+        if (!is_array($decoded)) {
+            return [
+                'configured' => true,
+                'available' => false,
+                'balance' => null,
+                'message' => 'Invalid balance response.',
+            ];
+        }
+
+        $balance = $this->extractBalanceValue($decoded);
+        return [
+            'configured' => true,
+            'available' => $balance !== null,
+            'balance' => $balance,
+            'currency' => $this->extractCurrency($decoded),
+            'message' => $balance !== null ? null : 'Balance value not found in response.',
+        ];
+    }
+
+    public function send(string $phoneNumber, string $message): bool
+    {
+        return $this->sendWithResult($phoneNumber, $message)['ok'] === true;
+    }
+
+    public function sendWithResult(string $phoneNumber, string $message): array
+    {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'message' => 'AgooSMS is not configured.'];
+        }
+
+        $normalized = $this->normalizePhoneNumber($phoneNumber);
+        if ($normalized === null || trim($message) === '') {
+            return ['ok' => false, 'message' => 'Enter a valid phone number and message.'];
         }
 
         $response = $this->post(self::SEND_ENDPOINT, [
-            'to' => $phoneNumber,
+            'to' => $normalized,
             'message' => $this->limitMessage($message),
             'senderId' => $this->senderId,
         ]);
 
-        return $response !== null;
+        if ($response === null) {
+            return ['ok' => false, 'message' => 'Failed to send SMS. Check SMS configuration and API logs.'];
+        }
+
+        return ['ok' => true, 'message' => 'Test SMS sent.'];
     }
 
     /**
@@ -165,6 +238,86 @@ class AgooSmsService
         }
 
         return ['status' => $status, 'body' => (string) $body];
+    }
+
+    private function get(string $endpoint): ?array
+    {
+        try {
+            if ($this->transport !== null) {
+                $response = ($this->transport)(
+                    $endpoint,
+                    ['X-API-Key: ' . $this->apiKey],
+                    '',
+                    'GET'
+                );
+            } else {
+                $context = stream_context_create([
+                    'http' => [
+                        'method' => 'GET',
+                        'header' => "X-API-Key: {$this->apiKey}\r\nAccept: application/json\r\n",
+                        'timeout' => 10,
+                        'ignore_errors' => true,
+                    ],
+                ]);
+                $body = @file_get_contents($endpoint, false, $context);
+                $status = 0;
+                foreach ($http_response_header ?? [] as $header) {
+                    if (preg_match('/^HTTP\/\S+\s+(\d{3})\b/', $header, $matches)) {
+                        $status = (int) $matches[1];
+                    }
+                }
+                if ($body === false && $status === 0) {
+                    $error = error_get_last();
+                    throw new \RuntimeException((string) ($error['message'] ?? 'No response from AgooSMS'));
+                }
+                $response = ['status' => $status, 'body' => (string) $body];
+            }
+        } catch (\Throwable $error) {
+            error_log('AgooSMS balance request failed: ' . $error->getMessage());
+            return null;
+        }
+
+        return is_array($response) ? $response : null;
+    }
+
+    private function extractBalanceValue(array $json): float|int|string|null
+    {
+        $candidates = [
+            $json['balance'] ?? null,
+            $json['data']['balance'] ?? null,
+            $json['data']['sms_balance'] ?? null,
+            $json['data']['available_balance'] ?? null,
+            $json['data']['credits'] ?? null,
+            $json['sms_balance'] ?? null,
+            $json['available_balance'] ?? null,
+            $json['credits'] ?? null,
+        ];
+        foreach ($candidates as $value) {
+            if (is_int($value) || is_float($value)) {
+                return $value;
+            }
+            if (is_string($value) && trim($value) !== '' && is_numeric(trim($value))) {
+                $trimmed = trim($value);
+                return strpos($trimmed, '.') !== false ? (float) $trimmed : (int) $trimmed;
+            }
+        }
+        return null;
+    }
+
+    private function extractCurrency(array $json): ?string
+    {
+        $candidates = [
+            $json['currency'] ?? null,
+            $json['data']['currency'] ?? null,
+            $json['unit'] ?? null,
+            $json['data']['unit'] ?? null,
+        ];
+        foreach ($candidates as $value) {
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+        return null;
     }
 
     private function limitMessage(string $message): string

@@ -3,13 +3,13 @@
 ============================================ */
 
 :root {
-    --hero-gradient: linear-gradient(135deg, #00026a 0%, #048fcf 100%);
+    --hero-gradient: linear-gradient(135deg, #004d2e 0%, #006B3F 100%);
     --contact-bg: #dfdfdf;
     --radius-lg: 10px;
     --radius-md: 5px;
     --text-primary: #000;
-    --section-bg: linear-gradient(135deg,#0c006a 20%,#d4af37 60%);
-    --text-secondary: #212020 ;
+    --section-bg: linear-gradient(135deg, #006B3F 20%, #D4AF37 60%);
+    --text-secondary: #212020;
 }
 
 /* ============================================
@@ -91,9 +91,9 @@
 
 /* Active nav link when section is in view */
 .nav-link.active {
-    background: linear-gradient(135deg, #0558bd 0%, #1621f9 100%);
+    background: linear-gradient(135deg, #006B3F 0%, #004d2e 100%);
     color: white !important;
-    box-shadow: 0 2px 8px rgba(90, 19, 243, 0.4);
+    box-shadow: 0 2px 8px rgba(0, 107, 63, 0.35);
     transform: translateY(-2px);
 }
 
@@ -109,12 +109,12 @@
     text-decoration: none;
     font-weight: 600;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
-    box-shadow: 0 4px 15px rgba(0, 41, 106, 0.3);
+    box-shadow: 0 4px 15px rgba(0, 107, 63, 0.3);
 }
 
 .nav-cta:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(7, 132, 205, 0.4);
+    box-shadow: 0 6px 20px rgba(0, 107, 63, 0.4);
 }
 
 .mobile-menu-toggle {
@@ -716,6 +716,29 @@
 @media (max-width: 768px) {
     .nav-links {
         display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        padding: 1rem 1.25rem;
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+        border-top: 1px solid rgba(0, 0, 0, 0.06);
+        z-index: 999;
+    }
+
+    .nav-links.active {
+        display: flex;
+    }
+
+    .nav-links .nav-link,
+    .nav-links .nav-cta {
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
     }
 
     .mobile-menu-toggle {

@@ -65,20 +65,28 @@ function initNavbarScroll() {
 function initMobileMenu() {
     const menuToggle = document.querySelector('.mobile-menu-toggle');
     const navLinks = document.querySelector('.nav-links');
-    
-    if (menuToggle) {
-        menuToggle.addEventListener('click', () => {
-            navLinks.classList.toggle('active');
-            
-            // Toggle icon
+
+    if (menuToggle && navLinks) {
+        const setMenuState = (open) => {
+            navLinks.classList.toggle('active', open);
             const icon = menuToggle.querySelector('i');
-            if (navLinks.classList.contains('active')) {
-                icon.classList.remove('fa-bars');
-                icon.classList.add('fa-times');
-            } else {
-                icon.classList.remove('fa-times');
-                icon.classList.add('fa-bars');
+            if (icon) {
+                icon.classList.toggle('fa-bars', !open);
+                icon.classList.toggle('fa-times', open);
             }
+            menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        };
+
+        menuToggle.addEventListener('click', () => {
+            setMenuState(!navLinks.classList.contains('active'));
+        });
+
+        navLinks.querySelectorAll('a').forEach((link) => {
+            link.addEventListener('click', () => setMenuState(false));
+        });
+
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > 768) setMenuState(false);
         });
     }
 }
