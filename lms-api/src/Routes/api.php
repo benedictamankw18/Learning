@@ -19,6 +19,7 @@ return [
     // Public contact form
     'POST /contact' => ['controller' => 'ContactController', 'method' => 'send', 'auth' => false],
     'GET /system/public-contact' => ['controller' => 'SystemController', 'method' => 'getPublicContact', 'auth' => false],
+    'GET /system/public-landing' => ['controller' => 'SystemController', 'method' => 'getPublicLanding', 'auth' => false],
 
     // Auth routes (Protected)
     'GET /auth/me' => ['controller' => 'AuthController', 'method' => 'me', 'auth' => true],

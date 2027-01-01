@@ -63,6 +63,20 @@
         }).join(', ');
     }
 
+    function safeUrl(url, allowRelative) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        if (/^(https?:|mailto:)/i.test(raw)) return raw;
+        if (allowRelative && /^(\/|assets\/|\.\/|\.\.\/)/.test(raw) && !raw.startsWith('//')) return raw;
+        return '';
+    }
+
+    function socialLink(url, iconClass, bg, iconColor, label) {
+        const href = safeUrl(url, false) || '#';
+        const safeHref = escapeHtml(href);
+        return `<a href="${safeHref}" class="social-link" style="background-color: ${bg};" aria-label="${escapeHtml(label)}" ${href === '#' ? 'onclick="return false;"' : 'target="_blank" rel="noopener noreferrer"'}><i class="${escapeHtml(iconClass)}" style="color: ${iconColor};"></i></a>`;
+    }
+
     function getApiBases() {
         const bases = [];
         const add = (value) => {
@@ -134,5 +148,58 @@
         setText('policyContactAddress', office.replace(/\n+/g, ', '), 'Office location not set');
     }
 
-    document.addEventListener('DOMContentLoaded', loadPublicContact);
+    async function loadPublicLanding() {
+        const grid = document.getElementById('teamGrid');
+        if (!grid) return;
+
+        let team = [];
+        for (const base of getApiBases()) {
+            try {
+                const url = base ? `${base}/api/system/public-landing` : '/api/system/public-landing';
+                const res = await fetch(url, { credentials: 'omit' });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json && json.data && Array.isArray(json.data.team_members)) {
+                    team = json.data.team_members;
+                    break;
+                }
+            } catch (_) {
+                // try next base
+            }
+        }
+
+        if (!team.length) {
+            grid.innerHTML = `<div class="team-card fade-in"><div class="team-info"><h3>Team coming soon</h3><p class="team-role">Check back later</p></div></div>`;
+            return;
+        }
+
+        grid.innerHTML = team.map((member, idx) => {
+            const name = escapeHtml(member?.name || '');
+            const role = escapeHtml(member?.role || '');
+            const img = safeUrl(member?.image_url || '', true) || 'assets/img/OIP.png';
+            const imgSafe = escapeHtml(img);
+            const delay = (Math.min(idx, 8) + 1) * 0.1;
+            const links = [];
+            if (member?.linkedin_url) links.push(socialLink(member.linkedin_url, 'fab fa-linkedin-in', '#3491cf', '#fff', `${member.name} LinkedIn`));
+            if (member?.twitter_url) links.push(socialLink(member.twitter_url, 'fab fa-twitter', '#3491cf', '#fff', `${member.name} Twitter`));
+            if (member?.github_url) links.push(socialLink(member.github_url, 'fab fa-github', '#d1d1d1', '#000', `${member.name} GitHub`));
+            if (member?.dribbble_url) links.push(socialLink(member.dribbble_url, 'fab fa-dribbble', '#ff33ee', '#fff', `${member.name} Dribbble`));
+            if (member?.email) links.push(socialLink(`mailto:${String(member.email).trim()}`, 'fas fa-envelope', '#d1d1d1', '#000000', `Email ${member.name}`));
+
+            return `
+                <div class="team-card fade-in" style="animation-delay: ${delay}s">
+                    <img src="${imgSafe}" alt="${name}" class="team-image" onerror="this.onerror=null;this.src='assets/img/OIP.png';">
+                    <div class="team-info">
+                        <h3>${name}</h3>
+                        <p class="team-role">${role}</p>
+                        ${links.length ? `<div class="team-social">${links.join('')}</div>` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadPublicContact();
+        loadPublicLanding();
+    });
 })();
