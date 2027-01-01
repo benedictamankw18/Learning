@@ -20,6 +20,10 @@
                 <i class="fas fa-address-book tab-icon"></i>
                 <span>Contact Details</span>
             </button>
+            <button class="settings-tab" data-tab="team">
+                <i class="fas fa-users tab-icon"></i>
+                <span>Team</span>
+            </button>
             <button class="settings-tab" data-tab="email">
                 <i class="fas fa-envelope tab-icon"></i>
                 <span>Email Configuration</span>
@@ -32,7 +36,7 @@
                 <i class="fas fa-lock tab-icon"></i>
                 <span>Authentication</span>
             </button>
-            <button class="settings-tab" data-tab="integrations">
+            <button class="settings-tab" data-tab="integrations" style="display:none;" aria-hidden="true" tabindex="-1">
                 <i class="fas fa-link tab-icon"></i>
                 <span>Integrations</span>
             </button>
@@ -107,6 +111,25 @@
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">
                             <span>Save Contact Details</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Team Tab -->
+            <div id="tab-team" class="settings-panel">
+                <h3>Landing Page Team</h3>
+                <p style="margin:0 0 16px;color:#6b7280;font-size:13px;">Manage the “Meet Our Team” section shown on the landing page.</p>
+                <form id="teamForm" class="settings-form">
+                    <div id="teamMembersEditor" style="display:flex;flex-direction:column;gap:12px;"></div>
+                    <div style="margin-top:8px;">
+                        <button type="button" id="addTeamMemberBtn" class="btn btn-secondary">
+                            <i class="fas fa-plus"></i> <span>Add Team Member</span>
+                        </button>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <span>Save Team Members</span>
                         </button>
                     </div>
                 </form>
@@ -232,7 +255,7 @@
             </div>
 
             <!-- Integrations Tab -->
-            <div id="tab-integrations" class="settings-panel">
+            <div id="tab-integrations" class="settings-panel" style="display:none;" aria-hidden="true">
                 <h3>Third-Party Integrations</h3>
                 <form id="integrationsForm" class="settings-form">
                     <div class="form-group">

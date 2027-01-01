@@ -166,6 +166,153 @@
             }, 0);
         }
 
+        function defaultTeamMembers() {
+            return [
+                { name: 'Sarah Johnson', role: 'CEO & Founder', image_url: 'assets/img/OIP.png', linkedin_url: '#', twitter_url: '#', github_url: '', dribbble_url: '', email: '', is_visible: true },
+                { name: 'Michael Chen', role: 'Lead Developer', image_url: 'assets/img/OIP.png', linkedin_url: '#', twitter_url: '', github_url: '#', dribbble_url: '', email: '', is_visible: true },
+                { name: 'Emily Rodriguez', role: 'Education Specialist', image_url: 'assets/img/OIP.png', linkedin_url: '#', twitter_url: '#', github_url: '', dribbble_url: '', email: '', is_visible: true },
+                { name: 'David Kim', role: 'UX Designer', image_url: 'assets/img/OIP.png', linkedin_url: '#', twitter_url: '', github_url: '', dribbble_url: '#', email: '', is_visible: true }
+            ];
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function renderTeamMembersEditor(members) {
+            const container = document.getElementById('teamMembersEditor');
+            if (!container) return;
+            const list = Array.isArray(members) && members.length ? members : [];
+            if (!list.length) {
+                container.innerHTML = '<div class="muted" style="padding:10px 0;color:#6b7280;">No team members yet. Click "Add Team Member".</div>';
+                return;
+            }
+
+            container.innerHTML = list.map((m, idx) => {
+                const member = m && typeof m === 'object' ? m : {};
+                const checked = member.is_visible === false ? '' : 'checked';
+                return `
+                    <div class="team-member-row" data-index="${idx}" style="border:1px solid #e5e7eb;border-radius:10px;padding:14px;background:#fafafa;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+                            <strong style="font-size:14px;">Team Member ${idx + 1}</strong>
+                            <button type="button" class="btn btn-secondary remove-team-member-btn" data-index="${idx}" style="padding:6px 10px;">Remove</button>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+                            <div class="form-group" style="margin:0;">
+                                <label>Name *</label>
+                                <input type="text" class="team-name" value="${escapeHtml(member.name || '')}" maxlength="80" placeholder="Full name">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Role *</label>
+                                <input type="text" class="team-role" value="${escapeHtml(member.role || '')}" maxlength="80" placeholder="Role / title">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Image URL / Path</label>
+                                <input type="text" class="team-image-url" value="${escapeHtml(member.image_url || '')}" maxlength="500" placeholder="assets/img/OIP.png or https://...">
+                                <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+                                    <input type="file" class="team-image-file" accept="image/*" style="max-width:220px;">
+                                    <button type="button" class="btn btn-secondary upload-team-image-btn" data-index="${idx}" style="padding:6px 10px;">Upload Image</button>
+                                    <small class="team-image-upload-status" style="color:#6b7280;"></small>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Email (optional)</label>
+                                <input type="email" class="team-email" value="${escapeHtml(member.email || '')}" maxlength="150" placeholder="name@example.com">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>LinkedIn URL</label>
+                                <input type="text" class="team-linkedin" value="${escapeHtml(member.linkedin_url || '')}" maxlength="500" placeholder="https://...">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Twitter/X URL</label>
+                                <input type="text" class="team-twitter" value="${escapeHtml(member.twitter_url || '')}" maxlength="500" placeholder="https://...">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>GitHub URL</label>
+                                <input type="text" class="team-github" value="${escapeHtml(member.github_url || '')}" maxlength="500" placeholder="https://...">
+                            </div>
+                            <div class="form-group" style="margin:0;">
+                                <label>Dribbble URL</label>
+                                <input type="text" class="team-dribbble" value="${escapeHtml(member.dribbble_url || '')}" maxlength="500" placeholder="https://...">
+                            </div>
+                        </div>
+                        <label style="display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;">
+                            <input type="checkbox" class="team-visible" ${checked}> Visible on landing page
+                        </label>
+                    </div>
+                `;
+            }).join('');
+
+            container.querySelectorAll('.remove-team-member-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const index = Number(btn.getAttribute('data-index'));
+                    const current = collectTeamMembers();
+                    current.splice(index, 1);
+                    renderTeamMembersEditor(current);
+                });
+            });
+
+            container.querySelectorAll('.upload-team-image-btn').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const row = btn.closest('.team-member-row');
+                    if (!row) return;
+                    const fileInput = row.querySelector('.team-image-file');
+                    const urlInput = row.querySelector('.team-image-url');
+                    const status = row.querySelector('.team-image-upload-status');
+                    const file = fileInput?.files?.[0];
+                    if (!file) {
+                        if (status) { status.textContent = 'Choose an image first.'; status.style.color = '#b91c1c'; }
+                        return;
+                    }
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('category', 'team');
+                    const original = btn.textContent;
+                    btn.disabled = true;
+                    btn.textContent = 'Uploading...';
+                    if (status) { status.textContent = ''; status.style.color = '#6b7280'; }
+                    try {
+                        const res = await FileAPI.upload(formData);
+                        const payload = res?.data || res || {};
+                        const uploadedUrl = payload.url || payload.api_url || payload.path || '';
+                        if (!uploadedUrl) throw new Error('Upload succeeded but no file URL was returned.');
+                        if (urlInput) urlInput.value = uploadedUrl;
+                        if (status) { status.textContent = 'Image uploaded.'; status.style.color = '#166534'; }
+                        if (fileInput) fileInput.value = '';
+                    } catch (error) {
+                        console.error('Team image upload failed:', error);
+                        if (status) { status.textContent = error?.message || 'Upload failed.'; status.style.color = '#b91c1c'; }
+                    } finally {
+                        btn.disabled = false;
+                        btn.textContent = original;
+                    }
+                });
+            });
+        }
+
+        function collectTeamMembers() {
+            const container = document.getElementById('teamMembersEditor');
+            if (!container) return [];
+            const rows = Array.from(container.querySelectorAll('.team-member-row'));
+            return rows.map((row, index) => ({
+                name: row.querySelector('.team-name')?.value.trim() || '',
+                role: row.querySelector('.team-role')?.value.trim() || '',
+                image_url: row.querySelector('.team-image-url')?.value.trim() || '',
+                email: row.querySelector('.team-email')?.value.trim() || '',
+                linkedin_url: row.querySelector('.team-linkedin')?.value.trim() || '',
+                twitter_url: row.querySelector('.team-twitter')?.value.trim() || '',
+                github_url: row.querySelector('.team-github')?.value.trim() || '',
+                dribbble_url: row.querySelector('.team-dribbble')?.value.trim() || '',
+                is_visible: !!row.querySelector('.team-visible')?.checked,
+                sort_order: index
+            }));
+        }
+
         async function loadSettings() {
         try {
             const response = await SystemAPI.getSettings();
@@ -220,6 +367,9 @@
             
             if (settings.ga_id) document.getElementById('ga_id').value = settings.ga_id;
             if (settings.integrations_note) document.getElementById('integrations_note').value = settings.integrations_note;
+
+            const teamMembers = Array.isArray(settings.team_members) ? settings.team_members : defaultTeamMembers();
+            renderTeamMembersEditor(teamMembers);
             
             // Update last saved time
             if (settings.updated_at) {
@@ -329,6 +479,37 @@
             });
         }
 
+        const teamForm = document.getElementById('teamForm');
+        if (teamForm) {
+            const newTeamForm = teamForm.cloneNode(true);
+            teamForm.parentNode.replaceChild(newTeamForm, teamForm);
+
+            newTeamForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const teamMembers = collectTeamMembers()
+                    .filter(m => m.name || m.role || m.image_url || m.email || m.linkedin_url || m.twitter_url || m.github_url || m.dribbble_url)
+                    .map((m, index) => ({ ...m, sort_order: index }));
+
+                const invalid = teamMembers.find(m => !m.name || !m.role);
+                if (invalid) {
+                    showError('Each team member needs a name and role.');
+                    return;
+                }
+                await saveSettings({ team_members: teamMembers }, e.submitter || newTeamForm.querySelector('button[type="submit"]'));
+            });
+        }
+
+        const addTeamMemberBtn = document.getElementById('addTeamMemberBtn');
+        if (addTeamMemberBtn) {
+            const freshAddBtn = addTeamMemberBtn.cloneNode(true);
+            addTeamMemberBtn.parentNode.replaceChild(freshAddBtn, addTeamMemberBtn);
+            freshAddBtn.addEventListener('click', () => {
+                const current = collectTeamMembers();
+                current.push({ name: '', role: '', image_url: 'assets/img/OIP.png', linkedin_url: '', twitter_url: '', github_url: '', dribbble_url: '', email: '', is_visible: true, sort_order: current.length });
+                renderTeamMembersEditor(current);
+            });
+        }
+
         const contactForm = document.getElementById('contactForm');
         if (contactForm) {
             const newContactForm = contactForm.cloneNode(true);
@@ -382,7 +563,7 @@
         }
     
         // Load settings
-        if (siteForm || emailForm || authForm || integrationsForm || contactForm || smsForm) {
+        if (siteForm || emailForm || authForm || integrationsForm || contactForm || smsForm || teamForm) {
             console.log('Loading settings from database...');
             loadSettings();
         } else {

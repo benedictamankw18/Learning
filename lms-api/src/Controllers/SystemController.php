@@ -47,6 +47,24 @@ class SystemController
         Response::success($public);
     }
 
+    public function getPublicLanding(): void
+    {
+        $settings = $this->repo->getSettings() ?: [];
+        $team = [];
+        if (isset($settings['team_members']) && is_array($settings['team_members'])) {
+            foreach ($settings['team_members'] as $member) {
+                if (!is_array($member)) continue;
+                $normalized = $this->normalizeTeamMember($member);
+                if ($normalized['name'] === '' || $normalized['role'] === '') continue;
+                if (!$normalized['is_visible']) continue;
+                $team[] = $normalized;
+            }
+        }
+        Response::success([
+            'team_members' => array_values($team),
+        ]);
+    }
+
     public function getSmsBalance(array $user): void
     {
         if (empty($user['is_super_admin'])) {
@@ -236,6 +254,50 @@ class SystemController
             }
         }
 
+        if (array_key_exists('team_members', $input)) {
+            if (!is_array($input['team_members'])) {
+                $errors['team_members'] = 'Team members must be a list';
+            } else {
+                if (count($input['team_members']) > 12) {
+                    $errors['team_members'] = 'Maximum of 12 team members allowed';
+                } else {
+                    $normalizedMembers = [];
+                    foreach ($input['team_members'] as $index => $member) {
+                        if (!is_array($member)) {
+                            $errors['team_members'] = 'Each team member must be an object';
+                            break;
+                        }
+                        $normalized = $this->normalizeTeamMember($member);
+                        $hasAnyValue = $normalized['name'] !== '' || $normalized['role'] !== '' || $normalized['image_url'] !== '' || $normalized['email'] !== '' || $normalized['linkedin_url'] !== '' || $normalized['twitter_url'] !== '' || $normalized['github_url'] !== '' || $normalized['dribbble_url'] !== '';
+                        if (!$hasAnyValue) {
+                            continue;
+                        }
+                        if ($normalized['name'] === '' || $normalized['role'] === '') {
+                            $errors['team_members'] = 'Each team member needs a name and role';
+                            break;
+                        }
+                        $urlFields = ['image_url', 'linkedin_url', 'twitter_url', 'github_url', 'dribbble_url'];
+                        foreach ($urlFields as $urlField) {
+                            $val = $normalized[$urlField];
+                            if ($val !== '' && !$this->isSafePublicUrl($val, $urlField === 'image_url')) {
+                                $errors['team_members'] = 'Team member links/images must be valid http(s) URLs or safe relative paths';
+                                break 2;
+                            }
+                        }
+                        if ($normalized['email'] !== '' && filter_var($normalized['email'], FILTER_VALIDATE_EMAIL) === false) {
+                            $errors['team_members'] = 'Team member email is invalid';
+                            break;
+                        }
+                        $normalized['sort_order'] = $index;
+                        $normalizedMembers[] = $normalized;
+                    }
+                    if (!isset($errors['team_members'])) {
+                        $input['team_members'] = array_values($normalizedMembers);
+                    }
+                }
+            }
+        }
+
         if (!empty($errors)) {
             Response::validationError($errors);
             return;
@@ -243,6 +305,10 @@ class SystemController
 
         $existing = $this->repo->getSettings();
         $merged = array_replace_recursive($existing ?: [], $input);
+        if (array_key_exists('team_members', $input)) {
+            // Arrays must be replaced, not recursively merged, so deletions/reordering persist.
+            $merged['team_members'] = $input['team_members'];
+        }
 
         if (!$this->repo->saveSettings($merged)) {
             Response::serverError('Failed to save settings');
@@ -250,5 +316,58 @@ class SystemController
         }
 
         Response::success($merged, 200, 'Settings saved');
+    }
+
+    private function normalizeTeamMember(array $member): array
+    {
+        $clean = static function ($value): string {
+            $v = isset($value) && is_string($value) ? trim($value) : '';
+            return $v === '#' ? '' : $v;
+        };
+        $name = $clean($member['name'] ?? '');
+        $role = $clean($member['role'] ?? '');
+        $imageUrl = $clean($member['image_url'] ?? '');
+        $linkedin = $clean($member['linkedin_url'] ?? '');
+        $twitter = $clean($member['twitter_url'] ?? '');
+        $github = $clean($member['github_url'] ?? '');
+        $dribbble = $clean($member['dribbble_url'] ?? '');
+        $email = $clean($member['email'] ?? '');
+
+        $isVisible = true;
+        if (array_key_exists('is_visible', $member)) {
+            $v = filter_var($member['is_visible'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            $isVisible = $v === null ? true : $v;
+        }
+
+        $sortOrder = 0;
+        if (isset($member['sort_order']) && is_numeric($member['sort_order'])) {
+            $sortOrder = (int) $member['sort_order'];
+        }
+
+        return [
+            'name' => mb_substr($name, 0, 80),
+            'role' => mb_substr($role, 0, 80),
+            'image_url' => mb_substr($imageUrl, 0, 500),
+            'linkedin_url' => mb_substr($linkedin, 0, 500),
+            'twitter_url' => mb_substr($twitter, 0, 500),
+            'github_url' => mb_substr($github, 0, 500),
+            'dribbble_url' => mb_substr($dribbble, 0, 500),
+            'email' => mb_substr($email, 0, 150),
+            'is_visible' => $isVisible,
+            'sort_order' => $sortOrder,
+        ];
+    }
+
+    private function isSafePublicUrl(string $url, bool $allowRelative): bool
+    {
+        if ($url === '') return true;
+        if (preg_match('/[\r\n]/', $url)) return false;
+        if ($allowRelative && (str_starts_with($url, '/') || str_starts_with($url, 'assets/') || str_starts_with($url, './') || str_starts_with($url, '../'))) {
+            return !str_starts_with($url, '//');
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts) || empty($parts['scheme'])) return false;
+        $scheme = strtolower((string) $parts['scheme']);
+        return in_array($scheme, ['http', 'https'], true);
     }
 }

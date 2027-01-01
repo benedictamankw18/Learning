@@ -45,7 +45,11 @@ class FileUploadController
      */
     private function canAccessInstitution(array $user, int $institutionId): bool
     {
-        if ($institutionId <= 0) {
+        if ($institutionId === 0) {
+            // System/global assets (e.g. landing page team images) are readable by authenticated users.
+            return !empty($user);
+        }
+        if ($institutionId < 0) {
             return false;
         }
 
@@ -130,9 +134,13 @@ class FileUploadController
 
             // Resolve and require an institution for every stored upload.
             $institutionId = $this->resolveUploadInstitutionId($user);
-            if ($institutionId <= 0) {
+            if ($institutionId <= 0 && !AccessControl::isSuperAdmin($user)) {
                 Response::error('Institution context is required', 400);
                 return;
+            }
+            if ($institutionId <= 0) {
+                // Super-admin global uploads (e.g. landing/team assets) are stored in a system bucket.
+                $institutionId = 0;
             }
 
             // Validate file
@@ -198,9 +206,12 @@ class FileUploadController
             $userId = $user['user_id'] ?? null;
 
             $institutionId = $this->resolveUploadInstitutionId($user);
-            if ($institutionId <= 0) {
+            if ($institutionId <= 0 && !AccessControl::isSuperAdmin($user)) {
                 Response::error('Institution context is required', 400);
                 return;
+            }
+            if ($institutionId <= 0) {
+                $institutionId = 0;
             }
 
             $uploadedFiles = [];

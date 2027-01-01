@@ -132,7 +132,7 @@ function initAnimations() {
 const style = document.createElement('style');
 style.textContent = `
     .fade-in:not(.visible) {
-        opacity: 0;
+        opacity: 1;
         transform: translateY(20px);
     }
     .fade-in.visible {
